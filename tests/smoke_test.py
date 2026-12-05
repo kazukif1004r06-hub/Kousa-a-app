@@ -37,8 +37,33 @@ try:
         pg.evaluate("() => { state.currentId = 'R7-01'; renderAll(); }")
         pg.click("#choicesContainer .choice-btn[data-choice='5']")
         check(pg.is_visible(".result-banner"), "解答すると結果が表示される")
-        check(pg.evaluate("() => document.querySelectorAll('.choice-exp-item').length") == 5, "解説が5肢分表示される")
-        pg.click("#examToggleBtn"); pg.click("#examStartBtn")
+        check(pg.evaluate("() => document.querySelectorAll('#choicesContainer .choice-block .choice-exp-item').length") == 5, "解説が各選択肢の下に5肢分表示される")
+        pg.wait_for_timeout(700)
+        check(pg.evaluate("() => { const r = document.getElementById('resultHead').getBoundingClientRect(); return r.top >= 0 && r.top < 200; }"), "解答後に結果の位置まで自動スクロールする")
+        check(pg.evaluate("() => getComputedStyle(document.querySelector('.nav-footer')).position") == "fixed", "前へ・次へが画面下に固定される")
+        # 最初の画面で問題が見える
+        pg.evaluate("() => { delete state.answers['R7-01']; renderAll(); window.scrollTo(0, 0); }"); pg.wait_for_timeout(300)
+        check(pg.evaluate("() => document.querySelector('#questionCard .q-text').getBoundingClientRect().top < 844 * 0.6"), "最初の画面で問題文が見える")
+        check(not pg.is_visible("#examToggleBtn"), "演習ツールはメニューに収納されている")
+        # 肢別○×モード
+        pg.click("#modeSwitch .mode-btn[data-mode='ox']"); pg.wait_for_timeout(300)
+        n_ox = pg.evaluate("() => oxItemsAll().length")
+        check(n_ox >= 900, f"肢別○×の肢数 {n_ox}")
+        bad_ox = pg.evaluate("""() => { const by = {}; oxItemsAll().forEach(it => (by[it.q.id] = by[it.q.id] || []).push(it));
+            return Object.values(by).filter(its => { const q = its[0].q, ans = [].concat(q.answer);
+              const a = new Set(its.filter(i => ans.includes(i.n)).map(i => i.o)), o = new Set(its.filter(i => !ans.includes(i.n)).map(i => i.o));
+              const ok = a.size === 1 && o.size === 1 && [...a][0] !== [...o][0];
+              return !ok && !q.explanations.some(e => e.includes('疑義')); }).map(its => its[0].q.id); }""")
+        check(not bad_ox, "○×の判定が正答肢と食い違わない " + ",".join(bad_ox))
+        check(pg.is_visible(".ox-statement") and pg.evaluate("() => document.querySelectorAll('#oxButtons .ox-btn').length") == 2, "○×の問題と2つのボタンが表示される")
+        pg.click("#oxButtons .ox-btn[data-ox='o']"); pg.wait_for_timeout(300)
+        check(pg.is_visible("#oxResult .result-banner") and pg.is_visible("#oxResult .choice-exp-item"), "○×に答えると判定と解説が表示される")
+        check(pg.evaluate("() => Object.keys(state.oxAnswers).length") == 1, "○×の結果が保存される")
+        pg.click("#nextBtn"); pg.wait_for_timeout(200)
+        check(pg.evaluate("() => state.oxCurrent") != pg.evaluate("() => Object.keys(state.oxAnswers)[0]"), "○×で次の肢へ進める")
+        check(pg.evaluate("() => document.documentElement.scrollWidth <= 390"), "○×モードも390px幅で横にはみ出さない")
+        pg.click("#modeSwitch .mode-btn[data-mode='q']"); pg.wait_for_timeout(200)
+        pg.click("#menuBtn"); pg.click("#examToggleBtn"); pg.click("#examStartBtn")
         check(pg.is_visible(".exam-bar"), "模擬試験を開始できる")
         pg.evaluate("() => submitExam(false)")
         check(pg.is_visible(".exam-result"), "模擬試験を採点できる")

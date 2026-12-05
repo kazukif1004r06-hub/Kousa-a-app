@@ -27,7 +27,11 @@ let state = {
   searchQuery: "",
   customAnswers: {},
   exam: null,
-  currentId: "R7-01"
+  currentId: "R7-01",
+  mode: "q",          // "q"＝問題演習 / "ox"＝肢別○×
+  oxAnswers: {},      // 肢別○×の結果 { "R7-01#3": 1(正解) / 0(不正解) }
+  oxCurrent: null,
+  oxFilter: "ALL"
 };
 
 function loadState() {
@@ -38,6 +42,8 @@ function loadState() {
       if (parsed && typeof parsed === "object") {
         state = { ...state, ...parsed };
         if (!state.customAnswers || typeof state.customAnswers !== "object") state.customAnswers = {};
+        if (!state.oxAnswers || typeof state.oxAnswers !== "object") state.oxAnswers = {};
+        if (state.mode !== "ox") state.mode = "q";
         state.searchQuery = "";  // 検索語は起動時に引き継がない
       }
     }
@@ -195,14 +201,16 @@ function currentUserAns(q) {
   if (state.exam) return state.exam.answers[q.id];
   return state.answers[q.id];
 }
+function oxMode() { return state.mode === "ox" && !state.exam; }
 function getFilteredQuestions() {
   if (state.exam) return state.exam.ids.map(id => QUESTIONS.find(q => q.id === id)).filter(Boolean);
+  const ox = oxMode();
   return QUESTIONS.filter(q => {
     if (state.filterYear !== "ALL" && q.year !== state.filterYear) return false;
     if (state.filterCat !== "ALL" && q.category !== state.filterCat) return false;
     const userAns = state.answers[q.id];
-    if (state.filterStatus === "UNANSWERED" && userAns !== undefined && q.id !== state.currentId) return false;
-    if (state.filterStatus === "WRONG" && q.id !== state.currentId && (userAns === undefined || !hasAnswer(q) || isCorrect(q, userAns))) return false;
+    if (!ox && state.filterStatus === "UNANSWERED" && userAns !== undefined && q.id !== state.currentId) return false;
+    if (!ox && state.filterStatus === "WRONG" && q.id !== state.currentId && (userAns === undefined || !hasAnswer(q) || isCorrect(q, userAns))) return false;
     if (state.filterStatus === "FLAGGED" && !state.flags[q.id]) return false;
     if (state.filterStatus === "REVISED" && !q.revisionNote) return false;
     if (state.filterStatus === "VERIFY" && !q.verify) return false;
@@ -219,38 +227,26 @@ function getFilteredQuestions() {
 
 function updateDashboard() {
   const total = QUESTIONS.length;
-  let answered = 0;
-  let correct = 0;
-  let wrong = 0;
-  let pending = 0;
-  let flagged = 0;
-
+  let answered = 0, correct = 0, wrong = 0, flagged = 0;
   QUESTIONS.forEach(q => {
     if (state.flags[q.id]) flagged++;
     const ans = state.answers[q.id];
     if (ans !== undefined) {
       answered++;
-      if (!hasAnswer(q)) pending++;
-      else if (isCorrect(q, ans)) correct++;
-      else wrong++;
+      if (hasAnswer(q)) { if (isCorrect(q, ans)) correct++; else wrong++; }
     }
   });
-
-  document.getElementById("totalCount").textContent = total;
-  document.getElementById("answeredCount").textContent = answered;
-  document.getElementById("correctCount").textContent = correct;
-  document.getElementById("wrongCount").textContent = wrong;
-  document.getElementById("pendingCount").textContent = pending;
-  document.getElementById("flaggedCount").textContent = flagged;
-
-  const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
-  document.getElementById("progressFill").style.width = `${pct}%`;
-
+  const el = document.getElementById("summaryStats");
+  const fill = document.getElementById("progressFill");
+  if (oxMode()) {
+    const st = oxStats(oxItemsAll());
+    if (el) el.textContent = `○× ${st.done}/${st.total}肢・${st.rate === null ? "－" : Math.round(st.rate * 100) + "%"}`;
+    if (fill) fill.style.width = `${st.total ? Math.round(st.done / st.total * 100) : 0}%`;
+    return;
+  }
   const scored = correct + wrong;
-  const acc = scored > 0 ? ((correct / scored) * 100).toFixed(1) : "0.0";
-  document.getElementById("accuracyRate").textContent = acc;
-  const weak = weakestCategory();
-  document.getElementById("weakCat").textContent = weak && weak.rate < 1 ? `苦手：${weak.c}（${Math.round(weak.rate * 100)}%）` : "";
+  if (el) el.textContent = `${answered}/${total}問・正答率${scored ? Math.round(correct / scored * 100) + "%" : "－"}・★${flagged}`;
+  if (fill) fill.style.width = `${total ? Math.round(answered / total * 100) : 0}%`;
 }
 
 function renderNavGrid(filtered) {
@@ -325,9 +321,13 @@ function renderQuestionCard(filtered) {
     ? `<div class="diagram-box q-image">${imgTag}</div><div class="zoom-hint">図は原本画像です。タップで拡大・縮小／長押しで写真に保存（Geminiに添付する場合）</div>`
     : `<details class="orig-image"><summary>原本の問題画像を見る</summary><div class="diagram-box q-image">${imgTag}</div><div class="zoom-hint">タップで拡大・縮小／長押しで写真に保存（Geminiに添付する場合）</div></details>`;
 
+  const showResult = isAnswered && !hideResult;
   const choicesHtml = q.choices.map((c, idx) => {
     const num = idx + 1;
     let cls = "choice-btn";
+    const exp = showResult ? (q.explanations[idx] || "") : "";
+    const isKey = hasAnswer(q) && answerList(q).includes(num);
+    const expHtmlItem = exp ? `<div class="choice-exp-item inline${isKey ? " is-key" : ""}${num === userAns && hasAnswer(q) && !isKey ? " is-user-ng" : ""}">${escapeHtml(exp)}</div>` : "";
     if (isAnswered) {
       const isAns = answerList(q).includes(num);
       if (hideResult || !hasAnswer(q)) { if (num === userAns) cls += " selected-pending"; }
@@ -339,11 +339,12 @@ function renderQuestionCard(filtered) {
       <button class="${cls}" data-choice="${num}">
         <span class="choice-num">${num}</span>
         <span class="choice-text">${escapeHtml(c) || "（原本を参照）"}</span>
-      </button>`;
-  }).join("");
+      </button>${expHtmlItem}`;
+  }).map(h => `<div class="choice-block">${h}</div>`).join("");
 
+  let resultHeadHtml = "";
   let expHtml = "";
-  if (isAnswered && !hideResult) {
+  if (showResult) {
     const isOk = isCorrect(q, userAns);
     const src = answerSource(q);
     const regButtons = [1, 2, 3, 4, 5].map(n => `<button class="btn btn-sm reg-btn" data-reg="${n}">肢${n}</button>`).join("");
@@ -357,40 +358,32 @@ function renderQuestionCard(filtered) {
       : `<div class="result-banner ${isOk ? "ok" : "ng"}">
             ${isOk ? "✅ 正解です！" : `❌ 不正解（あなたの選択: 肢${userAns} ／ 正答: ${answerText(q)}）`}
           </div>`;
-    expHtml = `
-      <div class="explanation-box">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
-          ${banner}
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-gemini" id="askGeminiExpBtn">✨ Geminiに確認する</button>
-            <button class="btn btn-sm" id="copyPromptExpBtn">📋 プロンプトコピー</button>
-          </div>
+    resultHeadHtml = `
+      <div class="result-head" id="resultHead">
+        ${banner}
+        ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）</div>` : ""}
+        <div class="result-actions">
+          <button class="btn btn-sm btn-gemini" id="askGeminiExpBtn">✨ Geminiに確認する</button>
+          <button class="btn btn-sm" id="copyPromptExpBtn">📋 プロンプトコピー</button>
         </div>
-        ${registerHtml}
-        ${q.claude && answerSource(q) === "claude" ? `
+      </div>`;
+    const claudeHtml = q.claude && src === "claude" ? `
           <div class="law-revision-alert">
             <div class="law-revision-title">🤖 Claudeの解答メモ（確度：${q.confidence}／2026年時点の法令で判断）</div>
             <div style="font-size:0.78rem;color:var(--text-secondary);margin-bottom:4px;">AIによる推定です。正確性は保証されません。</div>
             <div>正答：${answerText(q)}。${escapeHtml(q.claudeNote)}</div>
             <div style="margin-top:6px;font-size:0.8rem;color:var(--text-secondary);">国交省の公式正答ではありません。公式正答を確認したら下のボタンで上書きできます。</div>
-            <div style="margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:0.8rem;">公式正答で上書き：${[1,2,3,4,5].map(n => `<button class="btn btn-sm reg-btn" data-reg="${n}">肢${n}</button>`).join("")}</div>
-          </div>` : ""}
-        ${q.verify ? `
-          <div class="verify-alert"><strong>⚠ 要確認：</strong>${q.verify}</div>` : ""}
-        ${q.revisionNote ? `
+            <div style="margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:0.8rem;">公式正答で上書き：${regButtons}</div>
+          </div>` : "";
+    const verifyHtml = q.verify ? `<div class="verify-alert"><strong>⚠ 要確認：</strong>${q.verify}</div>` : "";
+    const revHtml = q.revisionNote ? `
           <div class="law-revision-alert">
             <div class="law-revision-title">⚖️ 最新法令・改正対応ガイド（令和7年4月施行改正法基準）</div>
             <div style="white-space:pre-line;">${q.revisionNote}</div>
-          </div>` : ""}
-        ${q.explanations.length === 0 && !q.claude ? `<p style="margin-top:12px;font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「Geminiに確認する」で添付して質問できます。</p>` : ""}
-        ${q.explanations.length ? `<div style="margin-top:12px;font-size:0.8rem;font-weight:700;color:var(--text-secondary);">選択肢ごとの解説（Claude作成・2026年時点の法令で判断）</div>` : ""}
-        <div class="choice-exp-list">
-          ${q.explanations.map((exp, i) => `
-            <div class="choice-exp-item">
-              <strong>選択肢 ${i + 1}：</strong><span style="white-space:pre-line;">${exp}</span>
-            </div>`).join("")}
-        </div>
-      </div>`;
+          </div>` : "";
+    const noExp = q.explanations.length === 0 && !q.claude ? `<p style="font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「Geminiに確認する」で添付して質問できます。</p>` : "";
+    const inner = registerHtml + claudeHtml + verifyHtml + revHtml + noExp;
+    expHtml = inner.trim() ? `<div class="explanation-box">${inner}</div>` : "";
   }
 
   card.innerHTML = `
@@ -417,6 +410,7 @@ function renderQuestionCard(filtered) {
     ${tableHtml}
     ${q.figure ? imageHtml : ""}
 
+    ${resultHeadHtml}
     <div class="choices" id="choicesContainer">${choicesHtml}</div>
     ${q.figure ? "" : imageHtml}
 
@@ -446,6 +440,7 @@ function renderQuestionCard(filtered) {
       }
       saveState();
       renderAll();
+      scrollToResult("resultHead");
     });
   });
 
@@ -509,14 +504,191 @@ function renderQuestionCard(filtered) {
   bindExamBar();
 }
 
+
+// ============================================================================
+// 肢別○×モード
+// 各肢の○×は解説の先頭の判定（【正しい】【誤り】【建築可】【許可が必要】【適合】【不適合】など）から作る。
+// 計算問題（【正答：…】）は○×にできないので除外する。
+// ============================================================================
+const OX_LABELS = {
+  tf: ["正しい", "誤り"],
+  fit: ["適合する", "適合しない"],
+  permit: ["建築可", "許可が必要"],
+  duty: ["適合義務あり", "不要"]
+};
+function oxKeyOf(exp) {
+  const m = String(exp || "").match(/^【([^】]*)】/);
+  if (!m) return null;
+  const t = m[1];
+  const rules = [
+    ["正答", null], ["誤った組合せ", ["tf", false]], ["正しい", ["tf", true]], ["誤り", ["tf", false]],
+    ["不適合", ["fit", false]], ["適合義務あり", ["duty", true]], ["適合", ["fit", true]],
+    ["建築可", ["permit", true]], ["許可が必要", ["permit", false]], ["不要", ["duty", false]]
+  ];
+  for (const [head, r] of rules) if (t.startsWith(head)) return r ? { type: r[0], o: r[1] } : null;
+  return null;
+}
+let OX_ITEMS = null;
+function oxItemsAll() {
+  if (OX_ITEMS) return OX_ITEMS;
+  OX_ITEMS = [];
+  QUESTIONS.forEach(q => {
+    if (!q.explanations || q.explanations.length !== 5 || q.choices.length !== 5) return;
+    const keys = q.explanations.map(oxKeyOf);
+    if (keys.some(k => !k)) return;
+    keys.forEach((k, i) => OX_ITEMS.push({ id: `${q.id}#${i + 1}`, q, n: i + 1, o: k.o, type: k.type }));
+  });
+  return OX_ITEMS;
+}
+function oxStats(items) {
+  let done = 0, ok = 0;
+  items.forEach(it => { const r = state.oxAnswers[it.id]; if (r !== undefined) { done++; if (r) ok++; } });
+  return { total: items.length, done, ok, rate: done ? ok / done : null };
+}
+function getOxItems() {
+  const qids = new Set(getFilteredQuestions().map(q => q.id));
+  return oxItemsAll().filter(it => {
+    if (!qids.has(it.q.id)) return false;
+    if (it.id === state.oxCurrent) return true;
+    const r = state.oxAnswers[it.id];
+    if (state.oxFilter === "NEW" && r !== undefined) return false;
+    if (state.oxFilter === "WRONG" && r !== 0) return false;
+    return true;
+  });
+}
+function oxBarHtml(items) {
+  const st = oxStats(items);
+  const chip = (v, label) => `<button class="chip${state.oxFilter === v ? " active" : ""}" data-oxf="${v}">${label}</button>`;
+  return `<div class="ox-bar">
+    <div>⭕ 肢別○×　解答 ${st.done}/${st.total}肢・正答率 ${st.rate === null ? "－" : Math.round(st.rate * 100) + "%"}</div>
+    <div class="chip-group">${chip("ALL", "すべて")}${chip("NEW", "未解答")}${chip("WRONG", "間違えた肢")}</div>
+  </div>`;
+}
+function bindOxBar() {
+  document.querySelectorAll("[data-oxf]").forEach(b => b.addEventListener("click", () => {
+    state.oxFilter = b.dataset.oxf;
+    state.oxCurrent = null;
+    saveState(); renderAll();
+  }));
+}
+function renderOxCard() {
+  const card = document.getElementById("questionCard");
+  if (!card) return;
+  const items = getOxItems();
+  if (!items.length) {
+    const msg = state.oxFilter === "WRONG" ? "間違えた肢はありません。" : state.oxFilter === "NEW" ? "この条件の肢はすべて解答済みです。" : "条件に一致する肢がありません。";
+    card.innerHTML = `${oxBarHtml(items)}<p style="text-align:center;padding:24px 10px 12px;color:var(--text-muted);">${msg}</p>
+      <p style="text-align:center;padding-bottom:20px;"><button class="btn btn-primary" id="clearFiltersBtn">絞り込みを解除してすべての肢</button></p>`;
+    bindOxBar();
+    document.getElementById("clearFiltersBtn").addEventListener("click", () => {
+      state.filterYear = "ALL"; state.filterCat = "ALL"; state.filterStatus = "ALL"; state.searchQuery = ""; state.oxFilter = "ALL";
+      saveState(); syncChips(); renderAll();
+    });
+    return;
+  }
+  let idx = items.findIndex(it => it.id === state.oxCurrent);
+  if (idx < 0) { idx = 0; state.oxCurrent = items[0].id; }
+  const it = items[idx];
+  const q = it.q;
+  const labels = OX_LABELS[it.type];
+  const r = state.oxAnswers[it.id];
+  const answered = r !== undefined;
+  const userO = answered ? (r ? it.o : !it.o) : null;
+  const btn = (isO) => {
+    let cls = `ox-btn ${isO ? "o" : "x"}`;
+    if (answered) {
+      if (userO === isO) cls += r ? " chosen-ok" : " chosen-ng";
+      else if (it.o === isO) cls += " key";
+    }
+    return `<button class="${cls}" data-ox="${isO ? "o" : "x"}"><span class="mark">${isO ? "○" : "×"}</span>${labels[isO ? 0 : 1]}</button>`;
+  };
+  const resultHtml = !answered ? "" : `
+    <div class="ox-result" id="oxResult">
+      <div class="result-banner ${r ? "ok" : "ng"}" style="margin-bottom:8px;">${r ? "✅ 正解" : "❌ 不正解"}：この肢は「${labels[it.o ? 0 : 1]}」</div>
+      <div class="choice-exp-item">${escapeHtml(q.explanations[it.n - 1])}</div>
+      ${q.verify ? `<div class="verify-alert"><strong>⚠ 要確認：</strong>${q.verify}</div>` : ""}
+      ${q.revisionNote ? `<div class="law-revision-alert"><div class="law-revision-title">⚖️ 改正の注意</div><div style="white-space:pre-line;">${q.revisionNote}</div></div>` : ""}
+      <div class="exp-note">解説はClaude作成（2026年時点の法令で判断）。正確性は保証されません。</div>
+      <div class="result-actions"><button class="btn btn-sm" id="oxOpenQBtn">この問題を5肢で解く</button></div>
+    </div>`;
+  const isFlagged = !!state.flags[q.id];
+  card.innerHTML = `
+    ${oxBarHtml(items)}
+    <div class="q-meta">
+      <div class="q-badges">
+        <span class="badge badge-year">${q.yearLabel} 考査A 【No.${q.num}・肢${it.n}】</span>
+        <span class="badge badge-cat">${q.category}</span>
+        ${q.verify ? `<span class="badge badge-verify">⚠ 要確認</span>` : ""}
+        ${answerSource(q) === "official" ? `<span class="badge badge-official">国交省公表の正答</span>` : q.claude ? `<span class="badge badge-noans">Claude解答・確度${q.confidence}</span>` : ""}
+        <span class="ox-progress">(${idx + 1} / ${items.length}肢目)</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
+      </div>
+    </div>
+    <details class="ox-stem"><summary>問題文（前提条件）を見る</summary><div class="q-text">${escapeHtml(q.question)}</div></details>
+    <div class="ox-statement">${escapeHtml(q.choices[it.n - 1])}</div>
+    <div class="ox-buttons" id="oxButtons">${btn(true)}${btn(false)}</div>
+    ${resultHtml}
+    <div class="nav-footer">
+      <button class="btn" id="prevBtn" ${idx === 0 ? "disabled" : ""}>← 前へ</button>
+      <button class="btn" id="nextUnansweredBtn">次の未解答へ</button>
+      <button class="btn btn-primary" id="nextBtn" ${idx === items.length - 1 ? "disabled" : ""}>次へ →</button>
+    </div>`;
+  bindOxBar();
+  card.querySelectorAll(".ox-btn").forEach(b => b.addEventListener("click", () => {
+    const saidO = b.dataset.ox === "o";
+    state.oxAnswers[it.id] = saidO === it.o ? 1 : 0;
+    saveState();
+    renderAll();
+    scrollToResult("oxResult");
+  }));
+  document.getElementById("flagBtn").addEventListener("click", () => {
+    state.flags[q.id] = !state.flags[q.id];
+    saveState(); renderAll();
+  });
+  const openQ = document.getElementById("oxOpenQBtn");
+  if (openQ) openQ.addEventListener("click", () => {
+    state.mode = "q"; state.currentId = q.id;
+    state.filterStatus = "ALL";
+    saveState(); syncChips(); renderAll(); scrollToCard();
+  });
+  document.getElementById("prevBtn").addEventListener("click", () => moveQuestion(-1));
+  document.getElementById("nextBtn").addEventListener("click", () => moveQuestion(1));
+  document.getElementById("nextUnansweredBtn").addEventListener("click", goNextUnanswered);
+}
+function setMode(mode) {
+  if (mode === "ox" && state.exam) { showToast("模擬試験の途中です"); return; }
+  state.mode = mode === "ox" ? "ox" : "q";
+  if (state.mode === "ox" && (state.filterStatus === "UNANSWERED" || state.filterStatus === "WRONG")) state.filterStatus = "ALL";
+  saveState(); syncChips(); renderAll(); scrollToCard();
+}
+
 // ============================================================================
 // ナビゲーション（ボタン・スワイプ・キーボード共通）
 // ============================================================================
+// 解答後、結果の位置まで自動でスクロールする
+function scrollToResult(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const header = document.querySelector("header");
+  const offset = (header ? header.offsetHeight : 0) + 8;
+  window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset), behavior: "smooth" });
+}
 function scrollToCard() {
   const card = document.getElementById("questionCard");
   if (card) window.scrollTo({ top: Math.max(0, card.getBoundingClientRect().top + window.scrollY - 70), behavior: "smooth" });
 }
 function moveQuestion(delta) {
+  if (oxMode()) {
+    const items = getOxItems();
+    const i = items.findIndex(it => it.id === state.oxCurrent);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= items.length) return;
+    state.oxCurrent = items[j].id;
+    saveState(); renderAll(); scrollToCard();
+    return;
+  }
   const filtered = getFilteredQuestions();
   const i = filtered.findIndex(q => q.id === state.currentId);
   const j = i + delta;
@@ -527,6 +699,18 @@ function moveQuestion(delta) {
   scrollToCard();
 }
 function goNextUnanswered() {
+  if (oxMode()) {
+    const items = getOxItems();
+    const i = Math.max(0, items.findIndex(it => it.id === state.oxCurrent));
+    for (let k = 1; k <= items.length; k++) {
+      const it = items[(i + k) % items.length];
+      if (state.oxAnswers[it.id] === undefined) {
+        state.oxCurrent = it.id; saveState(); renderAll(); scrollToCard(); return;
+      }
+    }
+    showToast("この一覧の肢はすべて解答済みです");
+    return;
+  }
   const filtered = getFilteredQuestions();
   const i = Math.max(0, filtered.findIndex(q => q.id === state.currentId));
   for (let k = 1; k <= filtered.length; k++) {
@@ -557,6 +741,12 @@ function setupGestures() {
     if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowRight") moveQuestion(1);
     else if (e.key === "ArrowLeft") moveQuestion(-1);
+    else if (oxMode()) {
+      const k = e.key.toLowerCase();
+      const v = (k === "1" || k === "o") ? "o" : (k === "2" || k === "x") ? "x" : null;
+      const b = v && document.querySelector(`#oxButtons .ox-btn[data-ox="${v}"]`);
+      if (b) b.click();
+    }
     else if (/^[1-5]$/.test(e.key)) {
       const btn = document.querySelector(`#choicesContainer .choice-btn[data-choice="${e.key}"]`);
       if (btn) btn.click();
@@ -642,6 +832,7 @@ function submitExam(timeUp) {
 function startExam(year) {
   const ids = QUESTIONS.filter(q => q.year === year).sort((a, b) => a.num - b.num).map(q => q.id);
   if (!ids.length) return;
+  state.mode = "q";
   state.exam = { year, ids, start: Date.now(), answers: {}, submitted: false };
   state.currentId = ids[0];
   document.getElementById("examPanel").style.display = "none";
@@ -684,9 +875,18 @@ function renderStats() {
   const years = [];
   QUESTIONS.forEach(q => { if (!years.find(y => y.code === q.year)) years.push({ code: q.year, label: q.yearLabel }); });
   const ys = years.map(y => statsRow(y.label, statsFor(QUESTIONS.filter(q => q.year === y.code)))).join("");
-  body.innerHTML = `<table class="stats-table"><thead>${head.replace("<th></th>", "<th>分野</th>")}</thead><tbody>${cats}</tbody></table>
+  const weak = weakestCategory();
+  const oxRows = CATEGORIES.map(c => {
+    const st = oxStats(oxItemsAll().filter(it => it.q.category === c));
+    return statsRow(c, { total: st.total, answered: st.done, rate: st.rate });
+  }).join("");
+  const oxAll = oxStats(oxItemsAll());
+  body.innerHTML = `${weak && weak.rate < 1 ? `<div class="panel-help"><strong>苦手：${weak.c}（${Math.round(weak.rate * 100)}%）</strong></div>` : ""}
+    <table class="stats-table"><thead>${head.replace("<th></th>", "<th>分野</th>")}</thead><tbody>${cats}</tbody></table>
     <table class="stats-table"><thead>${head.replace("<th></th>", "<th>年度</th>")}</thead><tbody>${ys}</tbody></table>
-    <div class="panel-help">分野名をタップすると、その分野の問題に絞り込みます。</div>`;
+    <div class="panel-help">分野名をタップすると、その分野の問題に絞り込みます。</div>
+    <div class="panel-title" style="margin-top:10px;">⭕ 肢別○×（${oxAll.done}/${oxAll.total}肢・正答率 ${oxAll.rate === null ? "－" : Math.round(oxAll.rate * 100) + "%"}）</div>
+    <table class="stats-table"><thead>${head.replace("<th></th>", "<th>分野</th>")}</thead><tbody>${oxRows}</tbody></table>`;
   body.querySelectorAll("table:first-child tbody tr").forEach((tr, i) => {
     tr.style.cursor = "pointer";
     tr.addEventListener("click", () => {
@@ -709,7 +909,7 @@ function weakestCategory() {
 // バックアップ
 // ============================================================================
 function buildBackup() {
-  return JSON.stringify({ app: "kousaA", v: 1, exportedAt: new Date().toISOString(), answers: state.answers, flags: state.flags, memos: state.memos, customAnswers: state.customAnswers });
+  return JSON.stringify({ app: "kousaA", v: 1, exportedAt: new Date().toISOString(), answers: state.answers, flags: state.flags, memos: state.memos, customAnswers: state.customAnswers, oxAnswers: state.oxAnswers });
 }
 function setupBackup() {
   const ta = document.getElementById("backupText");
@@ -743,7 +943,7 @@ function setupBackup() {
     if (!data || data.app !== "kousaA") { status.textContent = "このアプリのバックアップではないようです。"; return; }
     if (!restoreArmed) { restoreArmed = true; restoreBtn.textContent = "今のデータを上書きして復元？"; setTimeout(() => { restoreArmed = false; restoreBtn.textContent = "復元する"; }, 4000); return; }
     restoreArmed = false; restoreBtn.textContent = "復元する";
-    ["answers", "flags", "memos", "customAnswers"].forEach(k => { if (data[k] && typeof data[k] === "object") state[k] = data[k]; });
+    ["answers", "flags", "memos", "customAnswers", "oxAnswers"].forEach(k => { if (data[k] && typeof data[k] === "object") state[k] = data[k]; });
     saveState(); renderAll();
     status.textContent = `復元しました（${data.exportedAt ? data.exportedAt.slice(0, 10) + " の" : ""}データ）。`;
   });
@@ -759,6 +959,14 @@ function togglePanel(id) {
     el.style.display = (p === id && el.style.display === "none") ? "block" : "none";
   });
   if (id === "statsPanel") renderStats();
+  setMenuOpen(false);
+}
+function setMenuOpen(open) {
+  const m = document.getElementById("menuPanel");
+  const b = document.getElementById("menuBtn");
+  if (!m) return;
+  m.style.display = open ? "block" : "none";
+  if (b) b.setAttribute("aria-expanded", open ? "true" : "false");
 }
 function setupTools() {
   const sel = document.getElementById("examYear");
@@ -772,8 +980,19 @@ function setupTools() {
   document.getElementById("examStartBtn").addEventListener("click", () => startExam(sel.value));
   document.getElementById("statsToggleBtn").addEventListener("click", () => togglePanel("statsPanel"));
   document.getElementById("backupToggleBtn").addEventListener("click", () => togglePanel("backupPanel"));
+  document.getElementById("menuBtn").addEventListener("click", () => {
+    setMenuOpen(document.getElementById("menuPanel").style.display === "none");
+  });
+  document.getElementById("oxToggleBtn").addEventListener("click", () => { setMenuOpen(false); setMode("ox"); });
+  document.querySelectorAll("#modeSwitch .mode-btn").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
   document.getElementById("retryWrongBtn").addEventListener("click", () => {
     if (state.exam) { showToast("模擬試験の途中です"); return; }
+    setMenuOpen(false);
+    if (oxMode()) {
+      state.oxFilter = "WRONG"; state.oxCurrent = null; saveState(); renderAll(); scrollToCard();
+      showToast("間違えた肢を出題します");
+      return;
+    }
     state.filterYear = "ALL"; state.filterCat = "ALL"; state.searchQuery = ""; state.filterStatus = "WRONG";
     const list = getFilteredQuestions();
     if (!list.length) { state.filterStatus = "ALL"; showToast("間違えた問題はありません"); saveState(); syncChips(); renderAll(); return; }
@@ -794,12 +1013,15 @@ function updateFoldSummaries(filtered) {
     return;
   }
   if (fd) fd.style.display = "";
+  const nd = document.getElementById("navDetails");
+  if (nd) nd.style.display = oxMode() ? "none" : "";
   const yl = state.filterYear === "ALL" ? "全年度" : ((QUESTIONS.find(q => q.year === state.filterYear) || {}).yearLabel || "");
   const cl = state.filterCat === "ALL" ? "全分野" : state.filterCat;
   const chip = document.querySelector(`#statusFilterGroup .chip[data-status="${state.filterStatus}"]`);
-  const sl = state.filterStatus === "ALL" ? "" : `・${chip ? chip.textContent : ""}`;
+  const ignored = oxMode() && (state.filterStatus === "UNANSWERED" || state.filterStatus === "WRONG");
+  const sl = state.filterStatus === "ALL" || ignored ? "" : `・${chip ? chip.textContent : ""}`;
   const kw = state.searchQuery.trim() ? `・「${state.searchQuery.trim()}」` : "";
-  if (fs) fs.textContent = `🔍 絞り込み：${yl}・${cl}${sl}${kw}（${filtered.length}問）`;
+  if (fs) fs.textContent = `🔍 絞り込み：${yl}・${cl}${sl}${kw}（${oxMode() ? getOxItems().length + "肢" : filtered.length + "問"}）`;
   if (ns) ns.textContent = `📋 問題一覧（${filtered.length}問）`;
 }
 
@@ -807,8 +1029,13 @@ function renderAll() {
   const filtered = getFilteredQuestions();
   updateDashboard();
   updateFoldSummaries(filtered);
-  renderNavGrid(filtered);
-  renderQuestionCard(filtered);
+  const ox = oxMode();
+  document.body.classList.toggle("ox-mode", ox);
+  document.querySelectorAll("#modeSwitch .mode-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === (ox ? "ox" : "q")));
+  const ms = document.getElementById("modeSwitch");
+  if (ms) ms.style.display = state.exam ? "none" : "";
+  if (ox) renderOxCard();
+  else { renderNavGrid(filtered); renderQuestionCard(filtered); }
   renderStats();
 }
 
@@ -871,6 +1098,15 @@ document.getElementById("searchInput").addEventListener("input", (e) => {
 
 document.getElementById("randomBtn").addEventListener("click", () => {
   if (state.exam) { showToast("模擬試験の途中です"); return; }
+  setMenuOpen(false);
+  if (oxMode()) {
+    const items = getOxItems();
+    if (!items.length) { showToast("条件に一致する肢がありません"); return; }
+    const it = items[Math.floor(Math.random() * items.length)];
+    state.oxCurrent = it.id; saveState(); renderAll(); scrollToCard();
+    showToast(`🎲 ${it.q.yearLabel} No.${it.q.num} 肢${it.n} をランダム出題しました`);
+    return;
+  }
   const filtered = getFilteredQuestions();
   if (filtered.length === 0) {
     showToast("現在のフィルタ条件に一致する問題がありません");
@@ -896,10 +1132,11 @@ document.getElementById("resetProgressBtn").addEventListener("click", (e) => {
   }
   state.answers = {};
   state.flags = {};  // 登録した正答とメモは残します
+  state.oxAnswers = {};
   saveState();
   resetArmed = false;
   e.target.textContent = "学習履歴リセット";
-  showToast("学習履歴と要復習チェックをリセットしました");
+  showToast("学習履歴（○×を含む）と要復習チェックをリセットしました");
   renderAll();
 });
 
