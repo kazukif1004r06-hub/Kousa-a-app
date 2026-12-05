@@ -336,6 +336,7 @@
     text-align: left;
   }
   table.q-table th { background: var(--bg-tertiary); }
+  table.q-table td:first-child { white-space: nowrap; }
 
   .choices {
     display: flex;
@@ -493,15 +494,13 @@
   .choice-btn.selected-pending { border-color: var(--accent); background: var(--accent-light); }
   .choice-btn.selected-pending .choice-num { background: var(--accent); color: #fff; }
   @media (max-width: 600px) { .brand h1 { font-size: 0.86rem; } .header-inner { padding: 8px 12px; gap: 8px; } }
-  .num-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px; }
-  .num-grid .choice-btn { justify-content: center; padding: 12px 4px; }
-  .num-grid .choice-btn .choice-num { width: 34px; height: 34px; font-size: 1rem; }
   .q-nav-btn.pending { background: var(--warning-bg); color: var(--warning); border-color: var(--warning); }
   .badge-official { background: var(--success-bg); color: var(--success); }
   .badge-noans { background: var(--warning-bg); color: var(--warning); }
-  .auto-text { margin: 4px 0 14px; font-size: 0.82rem; color: var(--text-secondary); }
-  .auto-text summary { cursor: pointer; font-weight: 700; }
-  .auto-text p { margin-top: 6px; white-space: pre-line; }
+  .choice-text { white-space: pre-line; min-width: 0; overflow-wrap: anywhere; }
+  .orig-image { margin: -6px 0 16px; font-size: 0.84rem; color: var(--text-secondary); }
+  .orig-image summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+  .orig-image .diagram-box { margin: 8px 0 14px; }
   .register-box { margin-top: 12px; padding: 12px; border: 1px dashed var(--border-color); border-radius: 8px; background: var(--bg-secondary); font-size: 0.86rem; }
   .register-box .btn { margin: 6px 6px 0 0; }
   .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }

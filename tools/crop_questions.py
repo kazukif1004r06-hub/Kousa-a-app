@@ -98,7 +98,7 @@ def main(pdf_path, code):
         for p in parts:
             canvas.paste(p, (0, yy)); yy += p.size[1] + 8
         canvas.quantize(colors=4).save(os.path.join(out_img, f"{code}-{n:02d}.png"), optimize=True)
-    # 自動抽出テキスト（検索・Gemini用。崩れていてよい）
+    # 自動抽出テキスト（下書き。分数・ただし書き・肢の区切りが崩れるので、原本画像と照合して直してから登録する）
     full = "\n".join(p[4] for p in pages)
     chunks = MARKER.split(full)
     for j in range(1, len(chunks), 2):

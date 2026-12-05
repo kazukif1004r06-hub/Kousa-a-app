@@ -140,12 +140,12 @@ function buildGeminiPrompt(q) {
 【出題年度・問題番号】${q.original ? "オリジナル練習問題（過去問ではない）" : q.yearLabel + " 考査A"} 【No.${q.num}】（分野: ${q.category}）${q.verify ? "\n※このアプリでは正答を修正済み・要確認の問題です。正答の妥当性もあわせて検証してください。" : ""}
 【解答状況】${statusText}
 
-${q.image ? `※問題文は原本PDFから自動抽出したもの${q.ocr ? "（文字認識）" : ""}で、誤りや崩れを含む可能性があります。添付した問題画像の内容を正として読んでください。\n` : ""}
+${q.image ? `※問題文は原本PDFから書き起こしたものです。図・表がある場合や文字に疑問がある場合は、添付した問題画像の内容を正として読んでください。\n` : ""}
 【問題文】
 ${q.question}
 
 【選択肢】
-${q.textBroken ? "（表・組合せ形式のため、添付した問題画像を参照してください）" : q.choices.map((c, i) => `${i + 1}. ${c}`).join("\n")}${memoBlock}`;
+${q.choices.map((c, i) => `${i + 1}. ${c}`).join("\n")}${memoBlock}`;
 }
 
 function copyTextToClipboard(text) {
@@ -319,13 +319,11 @@ function renderQuestionCard(filtered) {
   }
 
   const svgHtml = q.svg ? `<div class="diagram-box">${q.svg}</div>` : "";
-  const useImage = !!(q.image && getImage(q.id));
-  const imageHtml = useImage ? `<div class="diagram-box q-image"><img src="${getImage(q.id)}" alt="${q.yearLabel} 考査A No.${q.num} の問題" loading="lazy" onerror="this.closest('.q-image').outerHTML='<div class=&quot;verify-alert&quot;>原本画像（images/${q.id}.png）を読み込めませんでした。下の「自動抽出テキスト」を参照してください。</div>'"></div><div class="zoom-hint">タップで拡大・縮小／長押しで写真に保存（Geminiに添付する場合）</div>` : "";
-  const autoTextHtml = useImage ? `
-    <details class="auto-text">
-      <summary>自動抽出テキスト（検索用・崩れている場合あり）</summary>
-      <p>${escapeHtml(q.question)}${q.textBroken ? "\n（表・組合せ形式のため選択肢は画像を参照）" : "\n" + q.choices.map((c, i) => `${i + 1}. ${escapeHtml(c)}`).join("\n")}</p>
-    </details>` : "";
+  // 原本画像：図のある問題は問題文の下に表示し、それ以外は「原本を見る」で開けるようにする
+  const imgTag = q.image ? `<img src="${getImage(q.id)}" alt="${q.yearLabel} 考査A No.${q.num} の問題（原本）" loading="lazy" onerror="this.closest('.q-image').outerHTML='<div class=&quot;verify-alert&quot;>原本画像（images/${q.id}.png）を読み込めませんでした。</div>'">` : "";
+  const imageHtml = !q.image ? "" : q.figure
+    ? `<div class="diagram-box q-image">${imgTag}</div><div class="zoom-hint">図は原本画像です。タップで拡大・縮小／長押しで写真に保存（Geminiに添付する場合）</div>`
+    : `<details class="orig-image"><summary>原本の問題画像を見る</summary><div class="diagram-box q-image">${imgTag}</div><div class="zoom-hint">タップで拡大・縮小／長押しで写真に保存（Geminiに添付する場合）</div></details>`;
 
   const choicesHtml = q.choices.map((c, idx) => {
     const num = idx + 1;
@@ -337,16 +335,10 @@ function renderQuestionCard(filtered) {
       else if (num === userAns && !isAns) cls += " selected-wrong";
       else if (isAns) cls += " reveal-correct";
     }
-    if (useImage) {
-      return `
-      <button class="${cls}" data-choice="${num}" aria-label="肢${num}">
-        <span class="choice-num">${num}</span>
-      </button>`;
-    }
     return `
       <button class="${cls}" data-choice="${num}">
         <span class="choice-num">${num}</span>
-        <span>${c || "（表形式のため原本を参照）"}</span>
+        <span class="choice-text">${escapeHtml(c) || "（原本を参照）"}</span>
       </button>`;
   }).join("");
 
@@ -420,15 +412,13 @@ function renderQuestionCard(filtered) {
       </div>
     </div>
 
-    ${q.image && !useImage ? `<div class="verify-alert">原本画像を読み込めませんでした（画像データの読み込み中か、ファイルが途中で切れています）。自動抽出テキストを表示していますが、崩れている場合があります。</div>` : ""}
-    ${useImage ? "" : `<div class="q-text">${escapeHtml(q.question)}</div>`}
-    ${imageHtml}
-    ${autoTextHtml}
+    <div class="q-text">${escapeHtml(q.question)}</div>
     ${svgHtml}
     ${tableHtml}
+    ${q.figure ? imageHtml : ""}
 
-    ${useImage ? `<div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:6px;">解答する肢を選んでください</div>` : ""}
-    <div class="${useImage ? "num-grid" : "choices"}" id="choicesContainer">${choicesHtml}</div>
+    <div class="choices" id="choicesContainer">${choicesHtml}</div>
+    ${q.figure ? "" : imageHtml}
 
     ${expHtml}
 
