@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>建築基準適合判定資格者検定 考査A 過去問演習（H27〜R7 全204問）</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <span class="brand-badge">考査A 演習</span>
+      <h1>建築基準適合判定資格者検定 考査A 過去問演習（平成27年〜令和7年・令和6年再検定）</h1>
+    </div>
+    <div class="timer-box">
+      <span>⏱ <strong id="timerDisplay">00:00:00</strong></span>
+      <button class="btn btn-sm" id="timerToggleBtn">一時停止</button>
+      <button class="btn btn-sm" id="timerResetBtn">リセット</button>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Dashboard -->
+  <div class="dashboard">
+    <div class="stat-card">
+      <div class="stat-label">演習進捗</div>
+      <div class="stat-value"><span id="answeredCount">0</span> / <span id="totalCount">0</span> 問</div>
+      <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">総合正答率</div>
+      <div class="stat-value"><span id="accuracyRate">0.0</span>%</div>
+      <div class="stat-sub">○<span id="correctCount">0</span> ×<span id="wrongCount">0</span> 未採点<span id="pendingCount">0</span></div>
+      <div class="stat-sub" id="weakCat"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">要復習（★）</div>
+      <div class="stat-value"><span id="flaggedCount">0</span> 問</div>
+      <div class="stat-sub desc">苦手・改正論点の重点復習用</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">演習ツール</div>
+      <div class="tool-grid">
+        <button class="btn btn-sm btn-primary" id="examToggleBtn">📝 模擬試験</button>
+        <button class="btn btn-sm" id="retryWrongBtn">🔁 間違えた問題</button>
+        <button class="btn btn-sm" id="randomBtn">🎲 ランダム</button>
+        <button class="btn btn-sm" id="statsToggleBtn">📊 成績</button>
+        <button class="btn btn-sm" id="backupToggleBtn">💾 バックアップ</button>
+        <button class="btn btn-sm" id="bulkToggleBtn">📥 正答登録</button>
+      </div>
+      <div style="margin-top:6px;text-align:right;"><button class="btn btn-sm" id="resetProgressBtn" style="font-size:0.72rem;">学習履歴リセット</button></div>
+    </div>
+  </div>
+
+  <div class="disclaimer">⚠️ <strong>ご注意：</strong>本アプリの正答・解説は学習用の参考情報であり、Claude（AI）による推定を含みます。内容の正確性・完全性・最新性は保証されません。本アプリの利用により生じたいかなる損害（試験の結果、実務上の判断を含む）についても、作成者は一切の責任を負いません。試験対策や実務での判断にあたっては、必ず国土交通省の公表資料と最新の法令原文をご確認ください。</div>
+
+  <details class="notice">
+    <summary>ℹ️ 正答について：平成27年〜令和6年の正答はClaudeの推定です（タップで詳細）</summary>
+    <div style="margin-top:8px;">
+    <strong>収録内容：</strong>平成27年〜令和7年と令和6年再検定の考査A（各17問・計204問）。<br>
+    <strong>正答：</strong>国土交通省が公表している正答を登録しているのは<strong>令和7年のみ</strong>です。<strong>平成27年〜令和6年（再検定を含む）の正答は、すべてClaudeが2026年時点の法令で判断した推定</strong>で、国交省の公式正答ではありません（確度：高・中・低つき）。令和6年No.5は国交省の資料（誤字に関するお知らせ）に記載された想定正答と一致しています。
+    出題時の基準日（各年1月1日）以降の法改正により、公式正答と異なる場合があります。公式正答を確認したら、問題画面か「正答を一括登録」で上書きできます。<br>
+    平成27〜30年と令和3年以降の問題は原本PDFの画像で表示しています（<a href="https://www.mlit.go.jp/jutakukentiku/build/jutakukentiku_house_fr_000028.html" target="_blank" rel="noopener">国交省 過去問ページ</a>）。
+    </div>
+  </details>
+
+  <div class="filter-panel tool-panel" id="examPanel" style="display:none;">
+    <div class="panel-title">📝 模擬試験（本番形式）</div>
+    <div class="panel-help">選んだ年度の17問を、本番と同じ1時間25分で解きます。解答中は正誤を表示せず、最後にまとめて採点します（考査Aは1問2点・34点満点）。</div>
+    <div class="filter-row">
+      <select id="examYear" class="search-input" style="flex:0 0 auto;min-width:180px;"></select>
+      <button class="btn btn-sm btn-primary" id="examStartBtn">開始する</button>
+    </div>
+  </div>
+
+  <div class="filter-panel tool-panel" id="statsPanel" style="display:none;">
+    <div class="panel-title">📊 分野別・年度別の成績</div>
+    <div id="statsBody"></div>
+  </div>
+
+  <div class="filter-panel tool-panel" id="backupPanel" style="display:none;">
+    <div class="panel-title">💾 学習データのバックアップ</div>
+    <div class="panel-help">解答履歴・★・メモ・登録した正答は、このブラウザの中だけに保存されています。iPhoneのSafariでは、サイトを7日間開かないと消えることがあります（ホーム画面に追加して使うと消えにくくなります）。ときどき書き出して、メモアプリなどに貼り付けて保管してください。</div>
+    <div class="filter-row">
+      <button class="btn btn-sm btn-primary" id="backupCopyBtn">📋 書き出してコピー</button>
+      <button class="btn btn-sm" id="backupFileBtn">ファイルに保存</button>
+    </div>
+    <textarea class="memo-textarea" id="backupText" placeholder="ここにバックアップの文字列が表示されます。復元するときは、保存しておいた文字列をここに貼り付けて「復元する」を押してください。"></textarea>
+    <div class="filter-row" style="margin-top:8px;">
+      <button class="btn btn-sm" id="backupRestoreBtn">復元する</button>
+      <span id="backupStatus" style="font-size:0.82rem;color:var(--text-secondary);"></span>
+    </div>
+  </div>
+
+  <div class="filter-panel" id="bulkPanel" style="display:none;">
+    <div style="font-weight:700;margin-bottom:6px;">📥 公式正答の一括登録</div>
+    <div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:10px;">
+      国交省が公表している考査Aの正答を、No.1〜No.17の順にカンマ区切りで入力してください。正答が2つある問題は「3/4」のように入力します。<br>
+      例：<code>5,3,5,1,3/4,3,5,5,5,3,1,4,3,3,4,4,2</code>　空欄にした番号は変更しません。
+    </div>
+    <div class="filter-row">
+      <select id="bulkYear" class="search-input" style="flex:0 0 auto;min-width:180px;"></select>
+      <input type="text" id="bulkInput" class="search-input" placeholder="例: 3,1,5,2,4,...">
+      <button class="btn btn-sm btn-primary" id="bulkSaveBtn">登録</button>
+    </div>
+    <div id="bulkStatus" style="font-size:0.82rem;color:var(--text-secondary);"></div>
+  </div>
+
+  <!-- Filters -->
+  <details class="fold" id="filterDetails">
+    <summary id="filterSummary">🔍 絞り込み・検索</summary>
+    <div class="filter-panel">
+    <div class="filter-row">
+      <span class="filter-group-label">出題年度:</span>
+      <div class="chip-group" id="yearFilterGroup"></div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-group-label">出題分野:</span>
+      <div class="chip-group" id="catFilterGroup">
+        <button class="chip active" data-cat="ALL">全分野</button>
+        <button class="chip" data-cat="総則・手続・監督">総則・手続・監督</button>
+        <button class="chip" data-cat="一般構造">一般構造</button>
+        <button class="chip" data-cat="構造計算・構造方法">構造計算・構造方法</button>
+        <button class="chip" data-cat="防火・避難・設備">防火・避難・設備</button>
+        <button class="chip" data-cat="集団規定">集団規定</button>
+        <button class="chip" data-cat="消防・関係法令">消防・関係法令</button>
+      </div>
+    </div>
+    <div class="filter-row">
+      <span class="filter-group-label">状態・検索:</span>
+      <div class="chip-group" id="statusFilterGroup">
+        <button class="chip active" data-status="ALL">すべて</button>
+        <button class="chip" data-status="UNANSWERED">未解答のみ</button>
+        <button class="chip" data-status="WRONG">不正解のみ</button>
+        <button class="chip" data-status="FLAGGED">要復習(★)のみ</button>
+        <button class="chip" data-status="REVISED">改正論点あり</button>
+        <button class="chip" data-status="VERIFY">⚠ 要確認のみ</button>
+        <button class="chip" data-status="CLAUDE">Claude解答のみ</button>
+        <button class="chip" data-status="LOWCONF">確度：低のみ</button>
+      </div>
+      <input type="text" id="searchInput" class="search-input" placeholder="条文番号・キーワード検索（例: 4号, 省エネ, 容積率, 採光...）">
+    </div>
+  </div>
+  </details>
+
+  <!-- Question Number Matrix -->
+  <details class="fold" id="navDetails">
+    <summary id="navSummary">📋 問題一覧</summary>
+    <div class="q-nav-grid" id="qNavGrid"></div>
+  </details>
+
+  <!-- Main Question Card -->
+  <div class="q-card" id="questionCard"><p style="text-align:center;padding:30px;">問題データを読み込み中です…<br><small>この表示が消えない場合は、ファイルをSafariやChromeなどのブラウザで開いてください。</small></p></div>
+</div>
+
+<footer class="app-footer">本アプリの正答・解説は学習用の参考情報であり、Claude（AI）による推定を含みます。内容の正確性・完全性・最新性は保証されません。本アプリの利用により生じたいかなる損害（試験の結果、実務上の判断を含む）についても、作成者は一切の責任を負いません。試験対策や実務での判断にあたっては、必ず国土交通省の公表資料と最新の法令原文をご確認ください。</footer>
+<div class="toast" id="toast"></div>
+
+<script>window.QUESTION_BANK = [];</script>
+<script src="data/questions/R7.js"></script>
+<script src="data/questions/R6S.js"></script>
+<script src="data/questions/R6.js"></script>
+<script src="data/questions/R5.js"></script>
+<script src="data/questions/R4.js"></script>
+<script src="data/questions/R3.js"></script>
+<script src="data/questions/R2.js"></script>
+<script src="data/questions/R1.js"></script>
+<script src="data/questions/H30.js"></script>
+<script src="data/questions/H29.js"></script>
+<script src="data/questions/H28.js"></script>
+<script src="data/questions/H27.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
