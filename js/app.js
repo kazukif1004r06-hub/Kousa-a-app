@@ -34,6 +34,12 @@ let state = {
   oxFilter: "ALL"
 };
 
+// 確度：高（国交省公表・自己登録の正答も含む）
+function isHighConf(q) {
+  const src = answerSource(q);
+  return src === "official" || src === "custom" || (src === "claude" && q.confidence === "高");
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -45,6 +51,9 @@ function loadState() {
         if (!state.oxAnswers || typeof state.oxAnswers !== "object") state.oxAnswers = {};
         if (state.mode !== "ox") state.mode = "q";
         state.searchQuery = "";  // 検索語は起動時に引き継がない
+        // 廃止した絞り込み（要確認・Claude解答・確度低）を保存していた場合の読み替え
+        if (state.filterStatus === "LOWCONF") state.filterStatus = "MIDLOWCONF";
+        if (state.filterStatus === "VERIFY" || state.filterStatus === "CLAUDE") state.filterStatus = "ALL";
       }
     }
   } catch (e) {
@@ -227,10 +236,9 @@ function getFilteredQuestions() {
     if (!ox && state.filterStatus === "UNANSWERED" && userAns !== undefined && q.id !== state.currentId) return false;
     if (!ox && state.filterStatus === "WRONG" && q.id !== state.currentId && (userAns === undefined || !hasAnswer(q) || isCorrect(q, userAns))) return false;
     if (state.filterStatus === "FLAGGED" && !state.flags[q.id]) return false;
-    if (state.filterStatus === "REVISED" && !q.revisionNote) return false;
-    if (state.filterStatus === "VERIFY" && !q.verify) return false;
-    if (state.filterStatus === "CLAUDE" && answerSource(q) !== "claude") return false;
-    if (state.filterStatus === "LOWCONF" && !(q.claude && q.confidence === "低")) return false;
+    if (state.filterStatus === "REVISED" && !q.revised) return false;
+    if (state.filterStatus === "HIGHCONF" && !isHighConf(q)) return false;
+    if (state.filterStatus === "MIDLOWCONF" && !(answerSource(q) === "claude" && (q.confidence === "中" || q.confidence === "低"))) return false;
     if (state.searchQuery.trim() !== "") {
       const kw = state.searchQuery.trim().toLowerCase();
       const hay = `${q.yearLabel} No.${q.num} ${q.category} ${q.question} ${q.choices.join(" ")} ${q.explanations.join(" ")} ${q.revisionNote || ""} ${q.verify || ""}`.toLowerCase();
@@ -389,7 +397,7 @@ function renderQuestionCard(filtered) {
             <div style="margin-top:6px;font-size:0.8rem;color:var(--text-secondary);">国交省の公式正答ではありません。公式正答を確認したら下のボタンで上書きできます。</div>
             <div style="margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:0.8rem;">公式正答で上書き：${regButtons}</div>
           </div>` : "";
-    const verifyHtml = q.verify ? `<div class="verify-alert"><strong>⚠ 要確認：</strong>${q.verify}</div>` : "";
+    const verifyHtml = q.verify ? `<div class="verify-alert"><strong>📝 正答の修正：</strong>${q.verify}</div>` : "";
     const revHtml = q.revisionNote ? `
           <div class="law-revision-alert">
             <div class="law-revision-title">⚖️ 法改正の注意点</div>
@@ -406,8 +414,7 @@ function renderQuestionCard(filtered) {
       <div class="q-badges">
         <span class="badge ${q.original ? "badge-org" : "badge-year"}">${q.original ? "オリジナル練習問題" : q.yearLabel + " 考査A"} 【No.${q.num}】</span>
         <span class="badge badge-cat">${q.category}</span>
-        ${q.revisionNote ? `<span class="badge badge-rev">改正論点あり</span>` : ""}
-        ${q.verify ? `<span class="badge badge-verify">⚠ 要確認</span>` : ""}
+        ${q.revised ? `<span class="badge badge-rev">法改正あり</span>` : ""}
         ${answerSource(q) === "official" ? `<span class="badge badge-official">国交省公表の正答</span>` : answerSource(q) === "custom" ? `<span class="badge badge-official">正答：自己登録</span>` : answerSource(q) === "claude" ? `<span class="badge badge-noans">Claude解答・確度${q.confidence}</span>` : answerSource(q) === "none" ? `<span class="badge badge-noans">正答未登録</span>` : ""}
         <span style="font-size:0.82rem;color:var(--text-muted);">(${currentIndex + 1} / ${filtered.length}問目)</span>
       </div>
@@ -615,7 +622,7 @@ function renderOxCard() {
     <div class="ox-result" id="oxResult">
       <div class="result-banner ${r ? "ok" : "ng"}" style="margin-bottom:8px;">${r ? "✅ 正解" : "❌ 不正解"}：この肢は「${labels[it.o ? 0 : 1]}」</div>
       <div class="choice-exp-item">${escapeHtml(q.explanations[it.n - 1])}</div>
-      ${q.verify ? `<div class="verify-alert"><strong>⚠ 要確認：</strong>${q.verify}</div>` : ""}
+      ${q.verify ? `<div class="verify-alert"><strong>📝 正答の修正：</strong>${q.verify}</div>` : ""}
       ${q.revisionNote ? `<div class="law-revision-alert"><div class="law-revision-title">⚖️ 改正の注意</div><div style="white-space:pre-line;">${q.revisionNote}</div></div>` : ""}
       <div class="exp-note">解説はClaude作成（2026年時点の法令で判断）。正確性は保証されません。</div>
       <div class="result-actions"><button class="btn btn-sm" id="copyPromptExpBtn">📋 プロンプトコピー</button><button class="btn btn-sm" id="oxOpenQBtn">この問題を5肢で解く</button></div>
@@ -627,7 +634,7 @@ function renderOxCard() {
       <div class="q-badges">
         <span class="badge badge-year">${q.yearLabel} 考査A 【No.${q.num}・肢${it.n}】</span>
         <span class="badge badge-cat">${q.category}</span>
-        ${q.verify ? `<span class="badge badge-verify">⚠ 要確認</span>` : ""}
+        ${q.revised ? `<span class="badge badge-rev">法改正あり</span>` : ""}
         ${answerSource(q) === "official" ? `<span class="badge badge-official">国交省公表の正答</span>` : q.claude ? `<span class="badge badge-noans">Claude解答・確度${q.confidence}</span>` : ""}
         <span class="ox-progress">(${idx + 1} / ${items.length}肢目)</span>
       </div>

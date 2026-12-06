@@ -73,6 +73,12 @@ try:
         check(pg.is_visible(".exam-result"), "模擬試験を採点できる")
         pg.click("#examExitBtn")
         check(pg.is_visible(".disclaimer") and pg.is_visible(".app-footer"), "免責文が表示されている")
+        cnt = pg.evaluate("""() => { const r = {}; const m = state.mode; state.mode = 'q';
+          for (const k of ['REVISED','HIGHCONF','MIDLOWCONF']) { state.filterStatus = k; r[k] = getFilteredQuestions().length; }
+          state.filterStatus = 'ALL'; state.mode = m; return r; }""")
+        chips = pg.eval_on_selector_all("#statusFilterGroup .chip", "els => els.map(e => e.dataset.status)")
+        check(chips == ["ALL", "UNANSWERED", "WRONG", "FLAGGED", "REVISED", "HIGHCONF", "MIDLOWCONF"], "状態の絞り込みが整理されている " + str(chips))
+        check(cnt["HIGHCONF"] + cnt["MIDLOWCONF"] == 204 and cnt["REVISED"] >= 10, "確度：高／中・低と法改正ありで絞り込める " + str(cnt))
         check(not errs, "JavaScriptエラーなし " + "; ".join(errs[:3]))
         b.close()
 finally:
