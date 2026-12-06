@@ -216,6 +216,64 @@ function copyAskPrompt(q, oxItem) {
   showToast(copied ? "📋 質問プロンプトをコピーしました。使いたいAIアプリに貼り付けて質問してください" : "コピーに失敗しました");
 }
 
+// 「🤖 AIに聞く」メニュー：Gemini／Claude を開く、またはコピーだけ
+const AI_TARGETS = {
+  gemini: { url: () => "https://gemini.google.com/app", toast: "✨ 質問文をコピーしました。Geminiの入力欄を長押しして貼り付け、送信してください" },
+  // Claude は ?q= で質問文を入力済みにできる（アプリで開いた場合などは貼り付けが必要）
+  claude: { url: (p) => "https://claude.ai/new?q=" + encodeURIComponent(p), toast: "🟠 Claudeを開きます。質問文が入っていない場合は、コピー済みなので貼り付けて送信してください" },
+};
+function askAI(target, q, oxItem) {
+  const prompt = buildAskPrompt(q, oxItem);
+  const copied = copyTextToClipboard(prompt);
+  if (target === "copy") {
+    showToast(copied ? "📋 質問プロンプトをコピーしました。使いたいAIアプリに貼り付けて質問してください" : "コピーに失敗しました");
+    return;
+  }
+  const t = AI_TARGETS[target];
+  // iPhoneのSafariでポップアップとして止められないよう、タップの処理の中ですぐ開く
+  window.open(t.url(prompt), "_blank", "noopener,noreferrer");
+  showToast(copied ? t.toast : "コピーに失敗しました。開いた画面で質問してください");
+}
+function closeAskMenu() {
+  const m = document.getElementById("askMenu");
+  if (m) m.remove();
+  document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]').forEach(b => b.setAttribute("aria-expanded", "false"));
+}
+function openAskMenu(btn, q, oxItem) {
+  const wasOpen = btn.getAttribute("aria-expanded") === "true";
+  closeAskMenu();
+  if (wasOpen) return;
+  const m = document.createElement("div");
+  m.id = "askMenu";
+  m.className = "ask-menu";
+  m.setAttribute("role", "menu");
+  m.innerHTML = `
+    <button class="ask-item gemini" role="menuitem" data-ai="gemini">✨ Geminiで聞く</button>
+    <button class="ask-item claude" role="menuitem" data-ai="claude">🟠 Claudeで聞く</button>
+    <button class="ask-item copy" role="menuitem" data-ai="copy">📋 コピー<small>ほかのAIアプリに貼り付け</small></button>`;
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+  // 下に入らないとき（画面下のボタンと重なるとき）は上に出す
+  const below = r.bottom + 6 + h < window.innerHeight - 80;
+  m.style.left = (left + window.scrollX) + "px";
+  m.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + window.scrollY) + "px";
+  btn.setAttribute("aria-expanded", "true");
+  m.addEventListener("click", (e) => {
+    const b = e.target.closest(".ask-item");
+    if (!b) return;
+    closeAskMenu();
+    askAI(b.dataset.ai, q, oxItem);
+  });
+}
+document.addEventListener("click", (e) => {
+  if (!document.getElementById("askMenu")) return;
+  if (e.target.closest("#askMenu") || e.target.closest('[aria-haspopup="menu"]')) return;
+  closeAskMenu();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAskMenu(); });
+
 // ============================================================================
 // フィルタリング＆描画ロジック
 // ============================================================================
@@ -386,7 +444,7 @@ function renderQuestionCard(filtered) {
         ${banner}
         ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）</div>` : ""}
         <div class="result-actions">
-          <button class="btn btn-sm" id="copyPromptExpBtn">📋 プロンプトコピー</button>
+          <button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聞く</button>
         </div>
       </div>`;
     const claudeHtml = q.claude && src === "claude" ? `
@@ -403,7 +461,7 @@ function renderQuestionCard(filtered) {
             <div class="law-revision-title">⚖️ 法改正の注意点</div>
             <div style="white-space:pre-line;">${q.revisionNote}</div>
           </div>` : "";
-    const noExp = q.explanations.length === 0 && !q.claude ? `<p style="font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「プロンプトコピー」でAIアプリに貼り付けて、画像を添付して質問できます。</p>` : "";
+    const noExp = q.explanations.length === 0 && !q.claude ? `<p style="font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「🤖 AIに聞く」からAIアプリに質問文を貼り付け、画像を添付して質問できます。</p>` : "";
     const inner = registerHtml + claudeHtml + verifyHtml + revHtml + noExp;
     expHtml = inner.trim() ? `<div class="explanation-box">${inner}</div>` : "";
   }
@@ -420,7 +478,7 @@ function renderQuestionCard(filtered) {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        <button class="btn btn-sm" id="copyPromptTopBtn">📋 プロンプトコピー</button>
+        <button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>
         ${isAnswered && !examActive() ? `<button class="btn btn-sm" id="clearAnsBtn">解答クリア</button>` : ""}
       </div>
     </div>
@@ -492,10 +550,10 @@ function renderQuestionCard(filtered) {
   });
 
   // 質問プロンプトのコピー
-  document.getElementById("copyPromptTopBtn").addEventListener("click", () => copyAskPrompt(q));
+  document.getElementById("copyPromptTopBtn").addEventListener("click", (e) => openAskMenu(e.currentTarget, q));
 
   const copyExp = document.getElementById("copyPromptExpBtn");
-  if (copyExp) copyExp.addEventListener("click", () => copyAskPrompt(q));
+  if (copyExp) copyExp.addEventListener("click", (e) => openAskMenu(e.currentTarget, q));
 
   // 解答クリア
   const clearBtn = document.getElementById("clearAnsBtn");
@@ -625,7 +683,7 @@ function renderOxCard() {
       ${q.verify ? `<div class="verify-alert"><strong>📝 正答の修正：</strong>${q.verify}</div>` : ""}
       ${q.revisionNote ? `<div class="law-revision-alert"><div class="law-revision-title">⚖️ 改正の注意</div><div style="white-space:pre-line;">${q.revisionNote}</div></div>` : ""}
       <div class="exp-note">解説はClaude作成（2026年時点の法令で判断）。正確性は保証されません。</div>
-      <div class="result-actions"><button class="btn btn-sm" id="copyPromptExpBtn">📋 プロンプトコピー</button><button class="btn btn-sm" id="oxOpenQBtn">この問題を5肢で解く</button></div>
+      <div class="result-actions"><button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聞く</button><button class="btn btn-sm" id="oxOpenQBtn">この問題を5肢で解く</button></div>
     </div>`;
   const isFlagged = !!state.flags[q.id];
   card.innerHTML = `
@@ -640,7 +698,7 @@ function renderOxCard() {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        <button class="btn btn-sm" id="copyPromptTopBtn">📋 プロンプトコピー</button>
+        <button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>
       </div>
     </div>
     <details class="ox-stem"><summary>問題文（前提条件）を見る</summary><div class="q-text">${escapeHtml(q.question)}</div></details>
@@ -664,9 +722,9 @@ function renderOxCard() {
     state.flags[q.id] = !state.flags[q.id];
     saveState(); renderAll();
   });
-  document.getElementById("copyPromptTopBtn").addEventListener("click", () => copyAskPrompt(q, it));
+  document.getElementById("copyPromptTopBtn").addEventListener("click", (e) => openAskMenu(e.currentTarget, q, it));
   const copyOxExp = document.getElementById("copyPromptExpBtn");
-  if (copyOxExp) copyOxExp.addEventListener("click", () => copyAskPrompt(q, it));
+  if (copyOxExp) copyOxExp.addEventListener("click", (e) => openAskMenu(e.currentTarget, q, it));
   const openQ = document.getElementById("oxOpenQBtn");
   if (openQ) openQ.addEventListener("click", () => {
     state.mode = "q"; state.currentId = q.id;
@@ -1046,6 +1104,7 @@ function updateFoldSummaries(filtered) {
 }
 
 function renderAll() {
+  closeAskMenu();
   const filtered = getFilteredQuestions();
   updateDashboard();
   updateFoldSummaries(filtered);

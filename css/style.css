@@ -674,3 +674,14 @@
   .search-input:focus, .memo-textarea:focus { outline: none; border-color: var(--accent); }
   .toast { background: var(--grad-main); border-radius: 999px; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  /* 「🤖 AIに聞く」メニュー */
+  .ask-menu { position: absolute; z-index: 200; min-width: 220px; padding: 6px; display: flex; flex-direction: column; gap: 4px; background: var(--bg-secondary); border: 2px solid var(--border-color); border-radius: 16px; box-shadow: 0 10px 30px rgba(30, 27, 75, 0.22); animation: menu-in 0.14s ease-out; }
+  .ask-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; border: none; border-radius: 11px; padding: 11px 14px; font-size: 0.95rem; font-weight: 800; color: var(--text-primary); background: transparent; cursor: pointer; font-family: inherit; }
+  .ask-item small { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); }
+  .ask-item.gemini { background: linear-gradient(135deg, rgba(66, 133, 244, 0.13), rgba(155, 92, 255, 0.13)); }
+  .ask-item.claude { background: rgba(217, 119, 87, 0.14); }
+  .ask-item.copy { background: var(--bg-tertiary); }
+  .ask-item:active { transform: scale(0.98); filter: brightness(0.96); }
+  [aria-haspopup="menu"][aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
