@@ -1,45 +1,55 @@
   :root {
-    --bg-primary: #f8fafc;
+    /* 配色：墨色（ネイビー）を基調に、彩度を抑えたトーンでまとめる */
+    --bg-primary: #f4f5f7;
     --bg-secondary: #ffffff;
-    --bg-tertiary: #f1f5f9;
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #64748b;
-    --border-color: #cbd5e1;
-    --accent: #1e40af;
-    --accent-hover: #1d4ed8;
-    --accent-light: #eff6ff;
-    --success: #15803d;
-    --success-bg: #dcfce7;
-    --danger: #b91c1c;
-    --danger-bg: #fee2e2;
-    --warning: #b45309;
-    --warning-bg: #fef3c7;
-    --law-note-bg: #fffbeb;
-    --law-note-border: #f59e0b;
-    --shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
-    --radius: 10px;
+    --bg-tertiary: #eef0f3;
+    --text-primary: #1b1f27;
+    --text-secondary: #4f5663;
+    --text-muted: #828894;
+    --border-color: #e1e4e9;
+    --accent: #23324f;
+    --accent-hover: #2f4166;
+    --accent-light: #eceff5;
+    --on-accent: #ffffff;
+    --highlight: #3d63dd;
+    --success: #1c7a57;
+    --success-bg: #e5f3ec;
+    --danger: #c03a3a;
+    --danger-bg: #fbecec;
+    --warning: #a0620a;
+    --warning-bg: #fbf3e3;
+    --on-status: #ffffff;
+    --law-note-bg: #fcf6ea;
+    --law-note-border: #d9a441;
+    --shadow: 0 1px 2px rgba(20, 28, 45, 0.04), 0 4px 14px rgba(20, 28, 45, 0.05);
+    --radius: 14px;
+    --header-bg: rgba(255, 255, 255, 0.82);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg-primary: #0f172a;
-      --bg-secondary: #1e293b;
-      --bg-tertiary: #334155;
-      --text-primary: #f8fafc;
-      --text-secondary: #cbd5e1;
-      --text-muted: #94a3b8;
-      --border-color: #475569;
-      --accent: #3b82f6;
-      --accent-hover: #60a5fa;
-      --accent-light: #1e3a8a;
-      --success: #4ade80;
-      --success-bg: #14532d;
-      --danger: #f87171;
-      --danger-bg: #7f1d1d;
-      --warning: #fbbf24;
-      --warning-bg: #78350f;
-      --law-note-bg: #451a03;
-      --law-note-border: #d97706;
+      --bg-primary: #0f1115;
+      --bg-secondary: #181b21;
+      --bg-tertiary: #22262e;
+      --text-primary: #eceef2;
+      --text-secondary: #aeb3bd;
+      --text-muted: #7d838e;
+      --border-color: #2c313a;
+      --accent: #b9c7ec;
+      --accent-hover: #cdd8f5;
+      --accent-light: #232a3a;
+      --on-accent: #10141d;
+      --highlight: #8aa6ff;
+      --success: #5cc99a;
+      --success-bg: #15291f;
+      --danger: #f08080;
+      --danger-bg: #331b1d;
+      --warning: #e3b45c;
+      --warning-bg: #2d2415;
+      --on-status: #10141d;
+      --law-note-bg: #241e14;
+      --law-note-border: #8a6a2e;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --header-bg: rgba(24, 27, 33, 0.82);
     }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -560,3 +570,58 @@
   .ox-progress { font-size: 0.78rem; color: var(--text-muted); }
   body.ox-mode #statusFilterGroup .chip[data-status="UNANSWERED"],
   body.ox-mode #statusFilterGroup .chip[data-status="WRONG"] { display: none; }
+
+  /* ===== 仕上げ（配色・質感） ===== */
+  body { -webkit-font-smoothing: antialiased; letter-spacing: 0.01em; }
+  header { background: var(--header-bg); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); box-shadow: none; }
+  .brand-badge { background: var(--accent); color: var(--on-accent); border-radius: 8px; letter-spacing: 0.04em; }
+  .btn { border-radius: 10px; border-color: var(--border-color); }
+  .btn-primary, .chip.active, .mode-btn.active, #menuBtn[aria-expanded="true"] { color: var(--on-accent); }
+  .btn-primary { box-shadow: 0 1px 2px rgba(20, 28, 45, 0.15); }
+  .chip { background: var(--bg-secondary); }
+  .progress-bar-fill, .bar > div { background: var(--highlight); }
+  .q-nav-btn.current { outline-color: var(--highlight); }
+  .q-nav-btn { border-radius: 8px; }
+
+  /* 注意書き：黄色の箱をやめ、左の細い線で控えめに（文言は変えない） */
+  .disclaimer { background: var(--bg-secondary); border: 1px solid var(--border-color); border-left: 3px solid var(--law-note-border); color: var(--text-secondary); }
+  .disclaimer .more, .disclaimer-body a, .notice a { color: var(--highlight); }
+  .disclaimer-body { border-top-color: var(--border-color); }
+
+  /* モード切替：iPhone風のセグメント */
+  .mode-switch { background: var(--bg-tertiary); border: none; border-radius: 11px; padding: 3px; }
+  .mode-btn { border-radius: 9px; transition: background 0.2s, color 0.2s; }
+  .mode-btn + .mode-btn { border-left: none; }
+  .mode-btn.active { background: var(--bg-secondary); color: var(--text-primary); box-shadow: 0 1px 3px rgba(20, 28, 45, 0.12); }
+
+  details.fold > summary { color: var(--text-primary); }
+
+  /* 問題カード */
+  .q-card { border-color: var(--border-color); }
+  .badge { border-radius: 999px; padding: 3px 10px; font-weight: 700; letter-spacing: 0.02em; }
+  .badge-year { background: var(--accent); color: var(--on-accent); }
+  .q-meta { border-bottom-color: var(--border-color); }
+  .q-text { font-size: 1.02rem; line-height: 1.75; }
+
+  /* 選択肢 */
+  .choice-btn { border-width: 1.5px; border-radius: 12px; background: var(--bg-secondary); }
+  .choice-btn:hover { border-color: var(--highlight); }
+  .choice-num { background: var(--bg-tertiary); color: var(--text-secondary); }
+  .choice-btn.selected-correct .choice-num, .choice-btn.selected-wrong .choice-num { color: var(--on-status); }
+  .choice-btn.selected-pending { border-color: var(--highlight); }
+  .choice-btn.selected-pending .choice-num { background: var(--highlight); color: #fff; }
+  .choice-exp-item { border-radius: 10px; }
+  .choice-exp-item.inline { background: var(--bg-tertiary); border-color: transparent; border-left-width: 3px; }
+  .result-head { background: var(--bg-tertiary); border: none; border-radius: 12px; }
+  .law-revision-alert, .verify-alert { border-radius: 10px; }
+
+  /* 肢別○× */
+  .ox-bar, .exam-bar { background: var(--accent-light); border-color: transparent; border-radius: 12px; }
+  .ox-statement { background: var(--bg-tertiary); border-color: transparent; border-radius: 12px; }
+  .ox-btn { border-width: 1.5px; border-radius: 14px; }
+
+  /* 画面下のボタン：すりガラス */
+  .nav-footer { background: var(--header-bg); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); box-shadow: none; }
+  .search-input, .memo-textarea { border-radius: 10px; }
+  .search-input:focus, .memo-textarea:focus { outline: 2px solid var(--highlight); outline-offset: -1px; }
+  .toast { background: #1b1f27; border-radius: 12px; }
