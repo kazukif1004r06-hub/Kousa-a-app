@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>建築基準適合判定資格者検定 考査A 過去問演習（H27〜R7 全204問）</title>
+<meta name="theme-color" content="#f2f5ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d17" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -15,58 +17,35 @@
       <span class="brand-badge">考査A 演習</span>
       <h1>建築基準適合判定資格者検定 考査A 過去問演習（平成27年〜令和7年・令和6年再検定）</h1>
     </div>
-    <div class="timer-box">
-      <span>⏱ <strong id="timerDisplay">00:00:00</strong></span>
-      <button class="btn btn-sm" id="timerToggleBtn">一時停止</button>
-      <button class="btn btn-sm" id="timerResetBtn">リセット</button>
+    <div class="header-right">
+      <span class="summary-stats" id="summaryStats"></span>
+      <button class="btn btn-sm" id="menuBtn" aria-expanded="false">☰ メニュー</button>
     </div>
   </div>
+  <div class="progress-bar-wrap header-progress"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
 </header>
 
 <div class="container">
-  <!-- Dashboard -->
-  <div class="dashboard">
-    <div class="stat-card">
-      <div class="stat-label">演習進捗</div>
-      <div class="stat-value"><span id="answeredCount">0</span> / <span id="totalCount">0</span> 問</div>
-      <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
+  <!-- メニュー（演習ツール） -->
+  <div class="filter-panel menu-panel" id="menuPanel" style="display:none;">
+    <div class="tool-grid">
+      <button class="btn btn-sm btn-primary" id="examToggleBtn">📝 模擬試験</button>
+      <button class="btn btn-sm" id="oxToggleBtn">⭕ 肢別○×</button>
+      <button class="btn btn-sm" id="retryWrongBtn">🔁 間違えた問題</button>
+      <button class="btn btn-sm" id="randomBtn">🎲 ランダム</button>
+      <button class="btn btn-sm" id="statsToggleBtn">📊 成績</button>
+      <button class="btn btn-sm" id="backupToggleBtn">💾 バックアップ</button>
+      <button class="btn btn-sm" id="bulkToggleBtn">📥 正答登録</button>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">総合正答率</div>
-      <div class="stat-value"><span id="accuracyRate">0.0</span>%</div>
-      <div class="stat-sub">○<span id="correctCount">0</span> ×<span id="wrongCount">0</span> 未採点<span id="pendingCount">0</span></div>
-      <div class="stat-sub" id="weakCat"></div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">要復習（★）</div>
-      <div class="stat-value"><span id="flaggedCount">0</span> 問</div>
-      <div class="stat-sub desc">苦手・改正論点の重点復習用</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">演習ツール</div>
-      <div class="tool-grid">
-        <button class="btn btn-sm btn-primary" id="examToggleBtn">📝 模擬試験</button>
-        <button class="btn btn-sm" id="retryWrongBtn">🔁 間違えた問題</button>
-        <button class="btn btn-sm" id="randomBtn">🎲 ランダム</button>
-        <button class="btn btn-sm" id="statsToggleBtn">📊 成績</button>
-        <button class="btn btn-sm" id="backupToggleBtn">💾 バックアップ</button>
-        <button class="btn btn-sm" id="bulkToggleBtn">📥 正答登録</button>
+    <div class="menu-row">
+      <div class="timer-box">
+        <span>⏱ <strong id="timerDisplay">00:00:00</strong></span>
+        <button class="btn btn-sm" id="timerToggleBtn">一時停止</button>
+        <button class="btn btn-sm" id="timerResetBtn">リセット</button>
       </div>
-      <div style="margin-top:6px;text-align:right;"><button class="btn btn-sm" id="resetProgressBtn" style="font-size:0.72rem;">学習履歴リセット</button></div>
+      <button class="btn btn-sm" id="resetProgressBtn" style="font-size:0.72rem;">学習履歴リセット</button>
     </div>
   </div>
-
-  <div class="disclaimer">⚠️ <strong>ご注意：</strong>本アプリの正答・解説は学習用の参考情報であり、Claude（AI）による推定を含みます。内容の正確性・完全性・最新性は保証されません。本アプリの利用により生じたいかなる損害（試験の結果、実務上の判断を含む）についても、作成者は一切の責任を負いません。試験対策や実務での判断にあたっては、必ず国土交通省の公表資料と最新の法令原文をご確認ください。</div>
-
-  <details class="notice">
-    <summary>ℹ️ 正答について：平成27年〜令和6年の正答はClaudeの推定です（タップで詳細）</summary>
-    <div style="margin-top:8px;">
-    <strong>収録内容：</strong>平成27年〜令和7年と令和6年再検定の考査A（各17問・計204問）。<br>
-    <strong>正答：</strong>国土交通省が公表している正答を登録しているのは<strong>令和7年のみ</strong>です。<strong>平成27年〜令和6年（再検定を含む）の正答は、すべてClaudeが2026年時点の法令で判断した推定</strong>で、国交省の公式正答ではありません（確度：高・中・低つき）。令和6年No.5は国交省の資料（誤字に関するお知らせ）に記載された想定正答と一致しています。
-    出題時の基準日（各年1月1日）以降の法改正により、公式正答と異なる場合があります。公式正答を確認したら、問題画面か「正答を一括登録」で上書きできます。<br>
-    平成27〜30年と令和3年以降の問題は原本PDFの画像で表示しています（<a href="https://www.mlit.go.jp/jutakukentiku/build/jutakukentiku_house_fr_000028.html" target="_blank" rel="noopener">国交省 過去問ページ</a>）。
-    </div>
-  </details>
 
   <div class="filter-panel tool-panel" id="examPanel" style="display:none;">
     <div class="panel-title">📝 模擬試験（本番形式）</div>
@@ -110,6 +89,22 @@
     <div id="bulkStatus" style="font-size:0.82rem;color:var(--text-secondary);"></div>
   </div>
 
+  <details class="disclaimer" id="disclaimerDetails">
+    <summary>⚠️ 正答・解説はAI（Claude）の推定を含む参考情報です。正確性は保証されず、作成者は責任を負いません。必ず公的資料をご確認ください。<span class="more">詳細</span></summary>
+    <div class="disclaimer-body">
+    <p><strong>ご注意：</strong>本アプリの正答・解説は学習用の参考情報であり、Claude（AI）による推定を含みます。内容の正確性・完全性・最新性は保証されません。本アプリの利用により生じたいかなる損害（試験の結果、実務上の判断を含む）についても、作成者は一切の責任を負いません。試験対策や実務での判断にあたっては、必ず国土交通省の公表資料と最新の法令原文をご確認ください。</p>
+    <p><strong>収録内容：</strong>平成27年〜令和7年と令和6年再検定の考査A（各17問・計204問）。</p>
+    <p><strong>正答：</strong>国土交通省が公表している正答を登録しているのは<strong>令和7年のみ</strong>です。<strong>平成27年〜令和6年（再検定を含む）の正答は、すべてClaudeが2026年時点の法令で判断した推定</strong>で、国交省の公式正答ではありません（確度：高・中・低つき）。令和6年No.5は国交省の資料（誤字に関するお知らせ）に記載された想定正答と一致しています。出題時の基準日（各年1月1日）以降の法改正により、公式正答と異なる場合があります。解説の条文番号と内容は、2026年12月にe-Govの法令データ（令和9年1月1日時点で施行されている法律・政令・省令）と照合しました（告示は照合の対象外です）。公式正答を確認したら、問題画面か「メニュー」→「正答登録」で上書きできます。</p>
+    <p><strong>問題文：</strong>原本PDFから書き起こしたものです。図・表を使う問題は原本の画像を表示し、それ以外の問題も「原本の問題画像を見る」で確認できます（<a href="https://www.mlit.go.jp/jutakukentiku/build/jutakukentiku_house_fr_000028.html" target="_blank" rel="noopener">国交省 過去問ページ</a>）。</p>
+    <p><strong>肢別○×モード：</strong>各肢の○×は、解説に付けた【正しい】【誤り】などの判定から作っています（計算問題は除外）。</p>
+    </div>
+  </details>
+
+  <div class="mode-switch" id="modeSwitch">
+    <button class="mode-btn" data-mode="q">📝 問題演習</button>
+    <button class="mode-btn" data-mode="ox">⭕ 肢別○×</button>
+  </div>
+
   <!-- Filters -->
   <details class="fold" id="filterDetails">
     <summary id="filterSummary">🔍 絞り込み・検索</summary>
@@ -137,10 +132,9 @@
         <button class="chip" data-status="UNANSWERED">未解答のみ</button>
         <button class="chip" data-status="WRONG">不正解のみ</button>
         <button class="chip" data-status="FLAGGED">要復習(★)のみ</button>
-        <button class="chip" data-status="REVISED">改正論点あり</button>
-        <button class="chip" data-status="VERIFY">⚠ 要確認のみ</button>
-        <button class="chip" data-status="CLAUDE">Claude解答のみ</button>
-        <button class="chip" data-status="LOWCONF">確度：低のみ</button>
+        <button class="chip" data-status="REVISED">法改正あり</button>
+        <button class="chip" data-status="HIGHCONF">確度：高</button>
+        <button class="chip" data-status="MIDLOWCONF">確度：中・低</button>
       </div>
       <input type="text" id="searchInput" class="search-input" placeholder="条文番号・キーワード検索（例: 4号, 省エネ, 容積率, 採光...）">
     </div>
