@@ -126,9 +126,11 @@ document.getElementById("timerResetBtn").addEventListener("click", () => {
 });
 
 // ============================================================================
-// Gemini 連携機能（プロンプト生成・クリップボードコピー・起動）
+// AIへの質問プロンプト（生成・クリップボードにコピー）
+// コピーしたプロンプトは、Gemini・ChatGPT・Claude など好きなAIアプリに貼り付けて質問する
 // ============================================================================
-function buildGeminiPrompt(q) {
+function buildAskPrompt(q, oxItem) {
+  if (oxItem) return buildOxPrompt(q, oxItem);
   const userAns = state.answers[q.id];
   let statusText = "未解答";
   if (userAns !== undefined) {
@@ -177,19 +179,32 @@ function copyTextToClipboard(text) {
   return ok;
 }
 
-function triggerGeminiAsk(q, openGeminiTab) {
-  const prompt = buildGeminiPrompt(q);
-  const copied = copyTextToClipboard(prompt);
-  if (openGeminiTab) {
-    if (copied) {
-      showToast("✨ 質問プロンプトをコピーしました！Geminiを開きます（貼り付けて送信してください）");
-    } else {
-      showToast("✨ Geminiを新しいタブで開きます...");
-    }
-    window.open("https://gemini.google.com/app", "_blank", "noopener,noreferrer");
-  } else {
-    showToast(copied ? "📋 質問プロンプトをクリップボードにコピーしました！" : "コピーに失敗しました");
-  }
+function buildOxPrompt(q, it) {
+  const labels = OX_LABELS[it.type];
+  const r = state.oxAnswers[it.id];
+  const userLabel = r === undefined ? null : labels[(r ? it.o : !it.o) ? 0 : 1];
+  let statusText = r === undefined
+    ? "未解答"
+    : `自分の解答：「${userLabel}」（${r ? "正解" : "不正解"}） / アプリの判定：「${labels[it.o ? 0 : 1]}」`;
+  if (r !== undefined && answerSource(q) !== "official") statusText += "\n※アプリの判定はAI（Claude）が2026年時点の法令で推定したもので、公式のものではありません。判定の妥当性も検証してください。";
+  const userMemo = (state.memos[q.id] || "").trim();
+  const memoBlock = userMemo ? `\n\n【自分の法令集メモ・疑問点】\n${userMemo}` : "";
+  return `あなたは建築基準法・同施行令・令和7年4月施行の改正建築基準法および改正建築物省エネ法に精通した建築基準適合判定資格者検定の専門講師です。
+以下は建築基準適合判定資格者検定「考査A」の問題の1つの肢です。この肢が「${labels[0]}」か「${labels[1]}」かを判定し、根拠となる具体的な条文番号（建築基準法・同施行令・関係法令）を挙げて分かりやすく解説してください。令和7年4月施行の改正建築基準法・建築物省エネ法の影響がある場合は、その変更点も含めてください。
+
+【出題年度・問題番号】${q.yearLabel} 考査A 【No.${q.num}】の肢${it.n}（分野: ${q.category}）${q.verify ? "\n※このアプリでは正答を修正済み・要確認の問題です。" : ""}
+【解答状況】${statusText}
+
+【問題文（前提条件）】
+${q.question}
+
+【判定してほしい肢（肢${it.n}）】
+${q.choices[it.n - 1]}${memoBlock}`;
+}
+
+function copyAskPrompt(q, oxItem) {
+  const copied = copyTextToClipboard(buildAskPrompt(q, oxItem));
+  showToast(copied ? "📋 質問プロンプトをコピーしました。使いたいAIアプリに貼り付けて質問してください" : "コピーに失敗しました");
 }
 
 // ============================================================================
@@ -318,8 +333,8 @@ function renderQuestionCard(filtered) {
   // 原本画像：図のある問題は問題文の下に表示し、それ以外は「原本を見る」で開けるようにする
   const imgTag = q.image ? `<img src="${getImage(q.id)}" alt="${q.yearLabel} 考査A No.${q.num} の問題（原本）" loading="lazy" onerror="this.closest('.q-image').outerHTML='<div class=&quot;verify-alert&quot;>原本画像（images/${q.id}.png）を読み込めませんでした。</div>'">` : "";
   const imageHtml = !q.image ? "" : q.figure
-    ? `<div class="diagram-box q-image">${imgTag}</div><div class="zoom-hint">図は原本画像です。タップで拡大・縮小／長押しで写真に保存（Geminiに添付する場合）</div>`
-    : `<details class="orig-image"><summary>原本の問題画像を見る</summary><div class="diagram-box q-image">${imgTag}</div><div class="zoom-hint">タップで拡大・縮小／長押しで写真に保存（Geminiに添付する場合）</div></details>`;
+    ? `<div class="diagram-box q-image">${imgTag}</div><div class="zoom-hint">図は原本画像です。タップで拡大・縮小／長押しで写真に保存（AIに添付する場合）</div>`
+    : `<details class="orig-image"><summary>原本の問題画像を見る</summary><div class="diagram-box q-image">${imgTag}</div><div class="zoom-hint">タップで拡大・縮小／長押しで写真に保存（AIに添付する場合）</div></details>`;
 
   const showResult = isAnswered && !hideResult;
   const choicesHtml = q.choices.map((c, idx) => {
@@ -363,7 +378,6 @@ function renderQuestionCard(filtered) {
         ${banner}
         ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）</div>` : ""}
         <div class="result-actions">
-          <button class="btn btn-sm btn-gemini" id="askGeminiExpBtn">✨ Geminiに確認する</button>
           <button class="btn btn-sm" id="copyPromptExpBtn">📋 プロンプトコピー</button>
         </div>
       </div>`;
@@ -381,7 +395,7 @@ function renderQuestionCard(filtered) {
             <div class="law-revision-title">⚖️ 最新法令・改正対応ガイド（令和7年4月施行改正法基準）</div>
             <div style="white-space:pre-line;">${q.revisionNote}</div>
           </div>` : "";
-    const noExp = q.explanations.length === 0 && !q.claude ? `<p style="font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「Geminiに確認する」で添付して質問できます。</p>` : "";
+    const noExp = q.explanations.length === 0 && !q.claude ? `<p style="font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「プロンプトコピー」でAIアプリに貼り付けて、画像を添付して質問できます。</p>` : "";
     const inner = registerHtml + claudeHtml + verifyHtml + revHtml + noExp;
     expHtml = inner.trim() ? `<div class="explanation-box">${inner}</div>` : "";
   }
@@ -399,7 +413,6 @@ function renderQuestionCard(filtered) {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        <button class="btn btn-sm btn-gemini" id="askGeminiTopBtn">✨ Geminiに確認する</button>
         <button class="btn btn-sm" id="copyPromptTopBtn">📋 プロンプトコピー</button>
         ${isAnswered && !examActive() ? `<button class="btn btn-sm" id="clearAnsBtn">解答クリア</button>` : ""}
       </div>
@@ -471,15 +484,11 @@ function renderQuestionCard(filtered) {
     renderAll();
   });
 
-  // Gemini連携ボタン
-  document.getElementById("askGeminiTopBtn").addEventListener("click", () => triggerGeminiAsk(q, true));
-  document.getElementById("copyPromptTopBtn").addEventListener("click", () => triggerGeminiAsk(q, false));
-
-  const askExp = document.getElementById("askGeminiExpBtn");
-  if (askExp) askExp.addEventListener("click", () => triggerGeminiAsk(q, true));
+  // 質問プロンプトのコピー
+  document.getElementById("copyPromptTopBtn").addEventListener("click", () => copyAskPrompt(q));
 
   const copyExp = document.getElementById("copyPromptExpBtn");
-  if (copyExp) copyExp.addEventListener("click", () => triggerGeminiAsk(q, false));
+  if (copyExp) copyExp.addEventListener("click", () => copyAskPrompt(q));
 
   // 解答クリア
   const clearBtn = document.getElementById("clearAnsBtn");
@@ -609,7 +618,7 @@ function renderOxCard() {
       ${q.verify ? `<div class="verify-alert"><strong>⚠ 要確認：</strong>${q.verify}</div>` : ""}
       ${q.revisionNote ? `<div class="law-revision-alert"><div class="law-revision-title">⚖️ 改正の注意</div><div style="white-space:pre-line;">${q.revisionNote}</div></div>` : ""}
       <div class="exp-note">解説はClaude作成（2026年時点の法令で判断）。正確性は保証されません。</div>
-      <div class="result-actions"><button class="btn btn-sm" id="oxOpenQBtn">この問題を5肢で解く</button></div>
+      <div class="result-actions"><button class="btn btn-sm" id="copyPromptExpBtn">📋 プロンプトコピー</button><button class="btn btn-sm" id="oxOpenQBtn">この問題を5肢で解く</button></div>
     </div>`;
   const isFlagged = !!state.flags[q.id];
   card.innerHTML = `
@@ -624,6 +633,7 @@ function renderOxCard() {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
+        <button class="btn btn-sm" id="copyPromptTopBtn">📋 プロンプトコピー</button>
       </div>
     </div>
     <details class="ox-stem"><summary>問題文（前提条件）を見る</summary><div class="q-text">${escapeHtml(q.question)}</div></details>
@@ -647,6 +657,9 @@ function renderOxCard() {
     state.flags[q.id] = !state.flags[q.id];
     saveState(); renderAll();
   });
+  document.getElementById("copyPromptTopBtn").addEventListener("click", () => copyAskPrompt(q, it));
+  const copyOxExp = document.getElementById("copyPromptExpBtn");
+  if (copyOxExp) copyOxExp.addEventListener("click", () => copyAskPrompt(q, it));
   const openQ = document.getElementById("oxOpenQBtn");
   if (openQ) openQ.addEventListener("click", () => {
     state.mode = "q"; state.currentId = q.id;

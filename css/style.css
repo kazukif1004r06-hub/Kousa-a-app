@@ -118,16 +118,6 @@
     border-color: var(--accent);
   }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
-  .btn-gemini {
-    background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
-    color: #fff;
-    border: none;
-    box-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
-  }
-  .btn-gemini:hover {
-    opacity: 0.92;
-    transform: translateY(-1px);
-  }
   .btn-sm { padding: 4px 10px; font-size: 0.78rem; }
 
   .container {
