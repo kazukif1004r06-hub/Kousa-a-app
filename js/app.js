@@ -142,7 +142,7 @@ function buildAskPrompt(q, oxItem) {
   const userMemo = (state.memos[q.id] || "").trim();
   const memoBlock = userMemo ? `\n【自分の法令集メモ・疑問点】\n${userMemo}\n` : "";
 
-  return `あなたは建築基準法・同施行令・令和7年4月施行の改正建築基準法および改正建築物省エネ法に精通した建築基準適合判定資格者検定の専門講師です。
+  return `あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。
 以下の建築基準適合判定資格者検定「考査A」の問題について、各選択肢（1〜5）の正誤の根拠となる具体的な条文番号（建築基準法・同施行令・関係法令）と、令和7年4月施行の改正建築基準法・建築物省エネ法の影響がある場合はその変更点も含めて分かりやすく解説してください。
 
 【出題年度・問題番号】${q.original ? "オリジナル練習問題（過去問ではない）" : q.yearLabel + " 考査A"} 【No.${q.num}】（分野: ${q.category}）${q.verify ? "\n※このアプリでは正答を修正済み・要確認の問題です。正答の妥当性もあわせて検証してください。" : ""}
@@ -189,7 +189,7 @@ function buildOxPrompt(q, it) {
   if (r !== undefined && answerSource(q) !== "official") statusText += "\n※アプリの判定はAI（Claude）が2026年時点の法令で推定したもので、公式のものではありません。判定の妥当性も検証してください。";
   const userMemo = (state.memos[q.id] || "").trim();
   const memoBlock = userMemo ? `\n\n【自分の法令集メモ・疑問点】\n${userMemo}` : "";
-  return `あなたは建築基準法・同施行令・令和7年4月施行の改正建築基準法および改正建築物省エネ法に精通した建築基準適合判定資格者検定の専門講師です。
+  return `あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。
 以下は建築基準適合判定資格者検定「考査A」の問題の1つの肢です。この肢が「${labels[0]}」か「${labels[1]}」かを判定し、根拠となる具体的な条文番号（建築基準法・同施行令・関係法令）を挙げて分かりやすく解説してください。令和7年4月施行の改正建築基準法・建築物省エネ法の影響がある場合は、その変更点も含めてください。
 
 【出題年度・問題番号】${q.yearLabel} 考査A 【No.${q.num}】の肢${it.n}（分野: ${q.category}）${q.verify ? "\n※このアプリでは正答を修正済み・要確認の問題です。" : ""}
@@ -392,7 +392,7 @@ function renderQuestionCard(filtered) {
     const verifyHtml = q.verify ? `<div class="verify-alert"><strong>⚠ 要確認：</strong>${q.verify}</div>` : "";
     const revHtml = q.revisionNote ? `
           <div class="law-revision-alert">
-            <div class="law-revision-title">⚖️ 最新法令・改正対応ガイド（令和7年4月施行改正法基準）</div>
+            <div class="law-revision-title">⚖️ 法改正の注意点</div>
             <div style="white-space:pre-line;">${q.revisionNote}</div>
           </div>` : "";
     const noExp = q.explanations.length === 0 && !q.claude ? `<p style="font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「プロンプトコピー」でAIアプリに貼り付けて、画像を添付して質問できます。</p>` : "";
