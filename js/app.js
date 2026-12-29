@@ -112,9 +112,6 @@ function detailHtml(q, idx) {
   }).join("");
   return `<details class="exp-more"><summary>詳しく</summary><div class="exp-more-body">${body}</div></details>`;
 }
-function pointHtml(q) {
-  return q.point ? `<div class="q-point"><span class="q-point-h">💡 この問題のポイント</span>${escapeHtml(q.point)}</div>` : "";
-}
 
 function showToast(msg) {
   const el = document.getElementById("toast");
@@ -460,7 +457,6 @@ function renderQuestionCard(filtered) {
       <div class="result-head" id="resultHead">
         ${banner}
         ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）${q.details ? "。「▶ 詳しく」で条文の内容や覚え方を開けます" : ""}</div>` : ""}
-        ${pointHtml(q)}
         <div class="result-actions">
           <button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聞く</button>
         </div>
@@ -699,7 +695,6 @@ function renderOxCard() {
     <div class="ox-result" id="oxResult">
       <div class="result-banner ${r ? "ok" : "ng"}" style="margin-bottom:8px;">${r ? "✅ 正解" : "❌ 不正解"}：この肢は「${labels[it.o ? 0 : 1]}」</div>
       <div class="choice-exp-item">${escapeHtml(q.explanations[it.n - 1])}${detailHtml(q, it.n - 1)}</div>
-      ${pointHtml(q)}
       ${q.verify ? `<div class="verify-alert"><strong>📝 正答の修正：</strong>${q.verify}</div>` : ""}
       ${q.revisionNote ? `<div class="law-revision-alert"><div class="law-revision-title">⚖️ 改正の注意</div><div style="white-space:pre-line;">${q.revisionNote}</div></div>` : ""}
       <div class="exp-note">解説はClaude作成（2026年時点の法令で判断）。正確性は保証されません。</div>

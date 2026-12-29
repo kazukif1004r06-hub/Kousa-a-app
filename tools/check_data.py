@@ -64,8 +64,6 @@ for fn in sorted(os.listdir(DATA)):
                 for i, x in enumerate(ds):
                     if not x.startswith("■"): p(f"details[{i}] は「■ 見出し：」で始めてください")
                     if "【" in x[:3]: p(f"details[{i}] に判定（【正しい】など）を書かないでください（判定は explanations に書く）")
-        if "point" in q and not (isinstance(q["point"], str) and q["point"].strip()):
-            p("point が空です")
         if q.get("image") and not os.path.exists(os.path.join(ROOT, "images", f"{qid}.png")):
             p("images/ に画像がありません")
 

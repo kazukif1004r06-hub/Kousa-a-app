@@ -50,7 +50,7 @@ try:
         popup.value.close()
         check(url.startswith("https://claude.ai/new?q=") and "%E8%80%83%E6%9F%BBA" in url, "Claudeで聞くと質問文入りで開く")
         check(pg.evaluate("() => document.querySelectorAll('#choicesContainer .choice-block .choice-exp-item').length") == 5, "解説が各選択肢の下に5肢分表示される")
-        check(pg.evaluate("() => document.querySelectorAll('#choicesContainer details.exp-more').length") == 5 and pg.is_visible(".q-point"), "詳しい解説（▶ 詳しく）とこの問題のポイントが表示される")
+        check(pg.evaluate("() => document.querySelectorAll('#choicesContainer details.exp-more').length") == 5, "詳しい解説（▶ 詳しく）が各肢に表示される")
         check(not pg.is_visible("#choicesContainer .exp-more-body"), "詳しい解説は最初は閉じている")
         pg.click("#choicesContainer details.exp-more summary"); pg.wait_for_timeout(200)
         check(pg.is_visible("#choicesContainer .exp-more-body .dl-h"), "▶ 詳しくを押すと見出し付きの解説が開く")

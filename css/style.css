@@ -711,7 +711,7 @@
     header { border-bottom-color: #1f2336; }
   }
 
-  /* 「▶ 詳しく」の解説と「この問題のポイント」 */
+  /* 「▶ 詳しく」の解説 */
   .exp-more { margin-top: 6px; }
   .exp-more > summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; font-size: 0.8rem; font-weight: 800; color: var(--accent); padding: 3px 10px; border-radius: 999px; background: var(--accent-light); -webkit-user-select: none; user-select: none; }
   .exp-more > summary::-webkit-details-marker { display: none; }
@@ -720,5 +720,3 @@
   .exp-more-body { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color); font-size: 0.86rem; line-height: 1.75; white-space: normal; }
   .exp-more-body .dl + .dl { margin-top: 4px; }
   .exp-more-body .dl-h { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 800; color: var(--accent); background: var(--accent-light); }
-  .q-point { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--warning-bg); border: 2px solid var(--law-note-border); font-size: 0.86rem; line-height: 1.7; }
-  .q-point-h { display: block; font-weight: 800; color: var(--warning); margin-bottom: 2px; }
