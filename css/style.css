@@ -572,8 +572,7 @@
   .ox-btn.key { border-color: var(--success); }
   .ox-result { scroll-margin-top: 70px; }
   .ox-progress { font-size: 0.78rem; color: var(--text-muted); }
-  body.ox-mode #statusFilterGroup .chip[data-status="UNANSWERED"],
-  body.ox-mode #statusFilterGroup .chip[data-status="WRONG"] { display: none; }
+
 
   /* ===== 仕上げ（ポップでやる気の出るデザイン） ===== */
   body { -webkit-font-smoothing: antialiased; }
@@ -711,3 +710,21 @@
     .nav-footer { box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4); border-top-color: #1f2336; }
     header { border-bottom-color: #1f2336; }
   }
+
+  /* 「▶ 詳しく」の解説 */
+  .exp-more { margin-top: 6px; }
+  .exp-more > summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; font-size: 0.8rem; font-weight: 800; color: var(--accent); padding: 3px 10px; border-radius: 999px; background: var(--accent-light); -webkit-user-select: none; user-select: none; }
+  .exp-more > summary::-webkit-details-marker { display: none; }
+  .exp-more > summary::before { content: "▶"; font-size: 0.65rem; }
+  .exp-more[open] > summary::before { content: "▼"; }
+  .exp-more-body { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color); font-size: 0.86rem; line-height: 1.75; white-space: normal; }
+  .exp-more-body .dl + .dl { margin-top: 4px; }
+  .exp-more-body .dl-h { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 800; color: var(--accent); background: var(--accent-light); }
+  .ask-menu { width: min(300px, calc(100vw - 16px)); }
+  .ask-label { font-size: 0.72rem; font-weight: 800; color: var(--text-muted); padding: 4px 6px 0; }
+  .ask-purposes { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 2px 6px; }
+  .ask-purpose { border: 2px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); border-radius: 999px; padding: 5px 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .ask-purpose.active { background: var(--grad-main); border-color: transparent; color: #fff; box-shadow: 0 2px 8px rgba(98, 70, 234, 0.3); }
+  @media (prefers-color-scheme: dark) { .ask-purpose { background: #1b1f30; border-color: #2c3250; } .ask-purpose.active { background: var(--grad-main); border-color: transparent; } }
+  .ask-menu { max-height: calc(100vh - 150px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .ask-help { font-size: 0.7rem; line-height: 1.5; color: var(--text-muted); padding: 0 6px 2px; }

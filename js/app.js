@@ -54,6 +54,9 @@ function loadState() {
         // 廃止した絞り込み（要確認・Claude解答・確度低）を保存していた場合の読み替え
         if (state.filterStatus === "LOWCONF") state.filterStatus = "MIDLOWCONF";
         if (state.filterStatus === "VERIFY" || state.filterStatus === "CLAUDE") state.filterStatus = "ALL";
+        // 旧版の○×専用の絞り込み（oxFilter）は「状態」の絞り込みに統合
+        if (state.mode === "ox" && state.filterStatus === "ALL" && (state.oxFilter === "NEW" || state.oxFilter === "WRONG")) state.filterStatus = state.oxFilter === "NEW" ? "UNANSWERED" : "WRONG";
+        state.oxFilter = "ALL";
       }
     }
   } catch (e) {
@@ -99,6 +102,17 @@ function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
+// 「▶ 詳しく」：肢ごとの詳しい解説（q.details）。「■ 見出し：」の行は見出しとして太字にする
+function detailHtml(q, idx) {
+  const d = q.details && q.details[idx];
+  if (!d) return "";
+  const body = escapeHtml(d).split("\n").map(line => {
+    const m = line.match(/^■\s*([^：]+)：(.*)$/);
+    return m ? `<div class="dl"><span class="dl-h">${m[1]}</span>${m[2]}</div>` : `<div class="dl">${line}</div>`;
+  }).join("");
+  return `<details class="exp-more"><summary>詳しく</summary><div class="exp-more-body">${body}</div></details>`;
+}
+
 function showToast(msg) {
   const el = document.getElementById("toast");
   if (!el) return;
@@ -138,31 +152,77 @@ document.getElementById("timerResetBtn").addEventListener("click", () => {
 // AIへの質問プロンプト（生成・クリップボードにコピー）
 // コピーしたプロンプトは、Gemini・ChatGPT・Claude など好きなAIアプリに貼り付けて質問する
 // ============================================================================
-function buildAskPrompt(q, oxItem) {
-  if (oxItem) return buildOxPrompt(q, oxItem);
-  const userAns = state.answers[q.id];
-  let statusText = "未解答";
-  if (userAns !== undefined) {
-    statusText = hasAnswer(q)
-      ? `自分の選択：肢${userAns}（${isCorrect(q, userAns) ? "正解" : "不正解"}） / 登録されている正答：${answerText(q)}`
-      : `自分の選択：肢${userAns}（正答未登録）`;
-  if (answerSource(q) === "claude") statusText += "\n※登録されている正答はAI（Claude）が2026年時点の法令で推定したもので、公式正答ではありません。正答の妥当性も検証してください。";
-  }
+// 聞き方：「検証＋分析」「検証＋類題」「検証＋一覧表（PDF）」。「AIに聞く」は解答後だけ表示する
+const ASK_ROLE = "あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。";
+const ASK_PDF_NOTE = "PDFファイルを作成できない場合は、そのまま印刷やPDF保存がしやすい表の形で示してください。";
+const ASK_FREE = "\n\n【聞きたいこと】\n（ほかに聞きたいことがあれば、ここに書いてください）";
+// 解答済みで、結果を見てよい状態か（模擬試験の採点前は未解答として扱う）
+function askAnswered(q, oxItem) {
+  if (oxItem) return state.oxAnswers[oxItem.id] !== undefined;
+  return currentUserAns(q) !== undefined && !examHidden();
+}
+function askWrong(q, oxItem) {
+  if (oxItem) return state.oxAnswers[oxItem.id] === 0;
+  const a = currentUserAns(q);
+  return askAnswered(q) && hasAnswer(q) && !isCorrect(q, a);
+}
+function askPurposes(q, oxItem) {
+  const list = [];
+  // 分析：不正解なら間違えた理由、正解なら判断の確認とひっかけの分析
+  list.push(["why", "✅ 検証＋🔍 分析"]);
+  list.push(["similar", "✅ 検証＋📝 類題"], ["table", "✅ 検証＋📊 一覧表（PDF）"]);
+  return list;
+}
+function expPlain(q, idx, compact) {
+  const e = q.explanations[idx] || "";
+  const d = !compact && q.details && q.details[idx] ? "\n" + q.details[idx].replace(/^■\s*/gm, "　・") : "";
+  return e + d;
+}
+// compact: 詳しい解説（details）を省いた短い版（ClaudeのURLに入れるとき用）
+function buildAskPrompt(q, oxItem, purpose, compact) {
+  const answered = askAnswered(q, oxItem);
+  purpose = purpose && purpose !== "hint" ? purpose : "why";
   const userMemo = (state.memos[q.id] || "").trim();
-  const memoBlock = userMemo ? `\n【自分の法令集メモ・疑問点】\n${userMemo}\n` : "";
+  const memoBlock = userMemo ? `\n\n【自分の法令集メモ・疑問点】\n${userMemo}` : "";
+  const notOfficial = answerSource(q) !== "official";
+  const srcNote = notOfficial ? "※このアプリの正答・解説はAI（Claude）が2026年時点の法令で推定したもので、国交省の公式正答ではありません。" : "※正答は国交省の公表正答です（解説はAI（Claude）が作成）。";
+  const head = `【出題年度・問題番号】${q.original ? "オリジナル練習問題（過去問ではない）" : q.yearLabel + " 考査A"} 【No.${q.num}】${oxItem ? `の肢${oxItem.n}` : ""}（分野: ${q.category}）`;
+  const imgNote = q.image && !oxItem ? "※問題文は原本PDFから書き起こしたものです。図・表がある場合や文字に疑問がある場合は、添付した問題画像の内容を正として読んでください。\n" : "";
 
-  return `あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。
-以下の建築基準適合判定資格者検定「考査A」の問題について、各選択肢（1〜5）の正誤の根拠となる具体的な条文番号（建築基準法・同施行令・関係法令）と、令和7年4月施行の改正建築基準法・建築物省エネ法の影響がある場合はその変更点も含めて分かりやすく解説してください。
+  if (oxItem) {
+    const it = oxItem, labels = OX_LABELS[it.type];
+    const r = state.oxAnswers[it.id];
+    const appLabel = labels[it.o ? 0 : 1];
+    const userLabel = r === undefined ? null : labels[(r ? it.o : !it.o) ? 0 : 1];
+    const body = `${head}\n\n【問題文（前提条件）】\n${q.question}\n\n【この肢（肢${it.n}）】\n${q.choices[it.n - 1]}`;
+    const appBlock = `\n\n【アプリの判定】「${appLabel}」\n【アプリの解説】\n${expPlain(q, it.n - 1, compact)}\n${srcNote}`;
+    const tasks = {
+      why: r === 0
+        ? `私は「${userLabel}」と答えて間違えました。なぜ間違えやすいのか、肢の文のどこがひっかけなのか、次に同じ間違いをしないための判断のコツを教えてください。`
+        : `私は「${userLabel}」と答えて正解しましたが、確実に判断できたか確認したいです。どの条文のどの部分で判断すべきか、肢の文のどこがひっかけになりやすいか、本番で迷わないための判断のコツを教えてください。`,
+      similar: `この肢と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（${labels[0]}／${labels[1]}）と根拠となる条文番号は最後にまとめて示してください。`,
+      table: `この肢の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの一覧表にまとめ、印刷できるPDFファイル（A4）として作成してください。${ASK_PDF_NOTE}`
+    };
+    const verify = "以下の肢について、次の2つをお願いします。\n1. このアプリの判定と解説の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. " + (tasks[purpose] || tasks.similar);
+    const status = `\n【自分の解答】「${userLabel}」（${r ? "正解" : "不正解"}）`;
+    return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
+  }
 
-【出題年度・問題番号】${q.original ? "オリジナル練習問題（過去問ではない）" : q.yearLabel + " 考査A"} 【No.${q.num}】（分野: ${q.category}）${q.verify ? "\n※このアプリでは正答を修正済み・要確認の問題です。正答の妥当性もあわせて検証してください。" : ""}
-【解答状況】${statusText}
-
-${q.image ? `※問題文は原本PDFから書き起こしたものです。図・表がある場合や文字に疑問がある場合は、添付した問題画像の内容を正として読んでください。\n` : ""}
-【問題文】
-${q.question}
-
-【選択肢】
-${q.choices.map((c, i) => `${i + 1}. ${c}`).join("\n")}${memoBlock}`;
+  const userAns = currentUserAns(q);
+  const choices = q.choices.map((c, i) => `${i + 1}. ${c}`).join("\n");
+  const body = `${head}\n\n${imgNote}【問題文】\n${q.question}\n\n【選択肢】\n${choices}`;
+  const appBlock = hasAnswer(q)
+    ? `\n\n【アプリの正答】${answerText(q)}\n【アプリの解説】\n${q.choices.map((c, i) => `肢${i + 1}：${expPlain(q, i, compact)}`).join("\n\n")}\n${srcNote}`
+    : "";
+  const status = answered ? `\n【自分の選択】肢${userAns}${hasAnswer(q) ? `（${isCorrect(q, userAns) ? "正解" : "不正解"}）` : ""}` : "";
+  const tasks = {
+    why: askWrong(q) || !hasAnswer(q) ? `私は肢${userAns}を選んで${hasAnswer(q) ? "間違えました" : "います"}。なぜ肢${userAns}を選んでしまいやすいのか、どこで読み違えたか、問題文や肢のどこがひっかけなのか、次に同じ間違いをしないための判断のコツを教えてください。`
+      : `私は肢${userAns}を選んで正解しましたが、確実に判断できたか確認したいです。各肢をどの条文のどの部分で判断すべきか、どの肢がひっかけになりやすいか、本番で迷わないための判断のコツを教えてください。`,
+    similar: "この問題と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（正しい／誤り）と根拠となる条文番号は最後にまとめて示してください。",
+    table: `この問題の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの一覧表にまとめ、印刷できるPDFファイル（A4）として作成してください。${ASK_PDF_NOTE}`
+  };
+  const verify = `以下の問題について、次の2つをお願いします。\n1. このアプリの${hasAnswer(q) ? "正答と解説" : "解説"}の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. ` + (tasks[purpose] || tasks.similar);
+  return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
 }
 
 function copyTextToClipboard(text) {
@@ -188,42 +248,24 @@ function copyTextToClipboard(text) {
   return ok;
 }
 
-function buildOxPrompt(q, it) {
-  const labels = OX_LABELS[it.type];
-  const r = state.oxAnswers[it.id];
-  const userLabel = r === undefined ? null : labels[(r ? it.o : !it.o) ? 0 : 1];
-  let statusText = r === undefined
-    ? "未解答"
-    : `自分の解答：「${userLabel}」（${r ? "正解" : "不正解"}） / アプリの判定：「${labels[it.o ? 0 : 1]}」`;
-  if (r !== undefined && answerSource(q) !== "official") statusText += "\n※アプリの判定はAI（Claude）が2026年時点の法令で推定したもので、公式のものではありません。判定の妥当性も検証してください。";
-  const userMemo = (state.memos[q.id] || "").trim();
-  const memoBlock = userMemo ? `\n\n【自分の法令集メモ・疑問点】\n${userMemo}` : "";
-  return `あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。
-以下は建築基準適合判定資格者検定「考査A」の問題の1つの肢です。この肢が「${labels[0]}」か「${labels[1]}」かを判定し、根拠となる具体的な条文番号（建築基準法・同施行令・関係法令）を挙げて分かりやすく解説してください。令和7年4月施行の改正建築基準法・建築物省エネ法の影響がある場合は、その変更点も含めてください。
-
-【出題年度・問題番号】${q.yearLabel} 考査A 【No.${q.num}】の肢${it.n}（分野: ${q.category}）${q.verify ? "\n※このアプリでは正答を修正済み・要確認の問題です。" : ""}
-【解答状況】${statusText}
-
-【問題文（前提条件）】
-${q.question}
-
-【判定してほしい肢（肢${it.n}）】
-${q.choices[it.n - 1]}${memoBlock}`;
-}
-
-function copyAskPrompt(q, oxItem) {
-  const copied = copyTextToClipboard(buildAskPrompt(q, oxItem));
-  showToast(copied ? "📋 質問プロンプトをコピーしました。使いたいAIアプリに貼り付けて質問してください" : "コピーに失敗しました");
-}
 
 // 「🤖 AIに聞く」メニュー：Gemini／Claude を開く、またはコピーだけ
 const AI_TARGETS = {
   gemini: { url: () => "https://gemini.google.com/app", toast: "✨ 質問文をコピーしました。Geminiの入力欄を長押しして貼り付け、送信してください" },
   // Claude は ?q= で質問文を入力済みにできる（アプリで開いた場合などは貼り付けが必要）
-  claude: { url: (p) => "https://claude.ai/new?q=" + encodeURIComponent(p), toast: "🟠 Claudeを開きます。質問文が入っていない場合は、コピー済みなので貼り付けて送信してください" },
+  claude: { url: claudeUrl, toast: "🟠 Claudeを開きます。質問文が入っていない場合は、コピー済みなので貼り付けて送信してください" },
 };
-function askAI(target, q, oxItem) {
-  const prompt = buildAskPrompt(q, oxItem);
+// 質問文が長すぎるとURLに入らないので、詳しい解説を省いた短い版を入れる。それでも長ければ開くだけにする（全文はコピー済み）
+function claudeUrl(full, q, oxItem, purpose) {
+  for (const text of [full, buildAskPrompt(q, oxItem, purpose, true)]) {
+    const u = "https://claude.ai/new?q=" + encodeURIComponent(text);
+    if (u.length <= CLAUDE_URL_MAX) return u;
+  }
+  return "https://claude.ai/new";
+}
+const CLAUDE_URL_MAX = 14000;
+function askAI(target, q, oxItem, purpose) {
+  const prompt = buildAskPrompt(q, oxItem, purpose);
   const copied = copyTextToClipboard(prompt);
   if (target === "copy") {
     showToast(copied ? "📋 質問プロンプトをコピーしました。使いたいAIアプリに貼り付けて質問してください" : "コピーに失敗しました");
@@ -231,7 +273,7 @@ function askAI(target, q, oxItem) {
   }
   const t = AI_TARGETS[target];
   // iPhoneのSafariでポップアップとして止められないよう、タップの処理の中ですぐ開く
-  window.open(t.url(prompt), "_blank", "noopener,noreferrer");
+  window.open(t.url(prompt, q, oxItem, purpose), "_blank", "noopener,noreferrer");
   showToast(copied ? t.toast : "コピーに失敗しました。開いた画面で質問してください");
 }
 function closeAskMenu() {
@@ -247,7 +289,13 @@ function openAskMenu(btn, q, oxItem) {
   m.id = "askMenu";
   m.className = "ask-menu";
   m.setAttribute("role", "menu");
+  const purposes = askPurposes(q, oxItem);
+  let purpose = purposes[0][0];
   m.innerHTML = `
+    <div class="ask-label">何を聞く？</div>
+    <div class="ask-help">検証：アプリの正答・解説が正しいか／分析：間違えた理由／類題：○×問題5問／一覧表：関連論点の表をPDFで</div>
+    <div class="ask-purposes">${purposes.map(([v, l], i) => `<button class="ask-purpose${i === 0 ? " active" : ""}" data-purpose="${v}" aria-pressed="${i === 0}">${l}</button>`).join("")}</div>
+    <div class="ask-label">どこで聞く？</div>
     <button class="ask-item gemini" role="menuitem" data-ai="gemini">✨ Geminiで聞く</button>
     <button class="ask-item claude" role="menuitem" data-ai="claude">🟠 Claudeで聞く</button>
     <button class="ask-item copy" role="menuitem" data-ai="copy">📋 コピー<small>ほかのAIアプリに貼り付け</small></button>`;
@@ -255,16 +303,26 @@ function openAskMenu(btn, q, oxItem) {
   const r = btn.getBoundingClientRect();
   const w = m.offsetWidth, h = m.offsetHeight;
   const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-  // 下に入らないとき（画面下のボタンと重なるとき）は上に出す
-  const below = r.bottom + 6 + h < window.innerHeight - 80;
+  // 下に入ればボタンの下、だめなら上、どちらにも入らなければヘッダーの下に出す（画面下のボタンとヘッダーを避ける）
+  const topLimit = 64, bottomLimit = window.innerHeight - 80;
+  let top;
+  if (r.bottom + 6 + h <= bottomLimit) top = r.bottom + 6;
+  else if (r.top - 6 - h >= topLimit) top = r.top - 6 - h;
+  else top = topLimit;
   m.style.left = (left + window.scrollX) + "px";
-  m.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + window.scrollY) + "px";
+  m.style.top = (top + window.scrollY) + "px";
   btn.setAttribute("aria-expanded", "true");
   m.addEventListener("click", (e) => {
+    const pb = e.target.closest(".ask-purpose");
+    if (pb) {
+      purpose = pb.dataset.purpose;
+      m.querySelectorAll(".ask-purpose").forEach(x => { x.classList.toggle("active", x === pb); x.setAttribute("aria-pressed", x === pb); });
+      return;
+    }
     const b = e.target.closest(".ask-item");
     if (!b) return;
     closeAskMenu();
-    askAI(b.dataset.ai, q, oxItem);
+    askAI(b.dataset.ai, q, oxItem, purpose);
   });
 }
 document.addEventListener("click", (e) => {
@@ -408,7 +466,7 @@ function renderQuestionCard(filtered) {
     let cls = "choice-btn";
     const exp = showResult ? (q.explanations[idx] || "") : "";
     const isKey = hasAnswer(q) && answerList(q).includes(num);
-    const expHtmlItem = exp ? `<div class="choice-exp-item inline${isKey ? " is-key" : ""}${num === userAns && hasAnswer(q) && !isKey ? " is-user-ng" : ""}">${escapeHtml(exp)}</div>` : "";
+    const expHtmlItem = exp ? `<div class="choice-exp-item inline${isKey ? " is-key" : ""}${num === userAns && hasAnswer(q) && !isKey ? " is-user-ng" : ""}">${escapeHtml(exp)}${detailHtml(q, idx)}</div>` : "";
     if (isAnswered) {
       const isAns = answerList(q).includes(num);
       if (hideResult || !hasAnswer(q)) { if (num === userAns) cls += " selected-pending"; }
@@ -442,7 +500,7 @@ function renderQuestionCard(filtered) {
     resultHeadHtml = `
       <div class="result-head" id="resultHead">
         ${banner}
-        ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）</div>` : ""}
+        ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）${q.details ? "。「▶ 詳しく」で条文の内容や覚え方を開けます" : ""}</div>` : ""}
         <div class="result-actions">
           <button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聞く</button>
         </div>
@@ -478,7 +536,7 @@ function renderQuestionCard(filtered) {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        <button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>
+        ${askAnswered(q) ? `<button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>` : ""}
         ${isAnswered && !examActive() ? `<button class="btn btn-sm" id="clearAnsBtn">解答クリア</button>` : ""}
       </div>
     </div>
@@ -550,7 +608,8 @@ function renderQuestionCard(filtered) {
   });
 
   // 質問プロンプトのコピー
-  document.getElementById("copyPromptTopBtn").addEventListener("click", (e) => openAskMenu(e.currentTarget, q));
+  const copyTop = document.getElementById("copyPromptTopBtn");
+  if (copyTop) copyTop.addEventListener("click", (e) => openAskMenu(e.currentTarget, q));
 
   const copyExp = document.getElementById("copyPromptExpBtn");
   if (copyExp) copyExp.addEventListener("click", (e) => openAskMenu(e.currentTarget, q));
@@ -625,24 +684,25 @@ function getOxItems() {
     if (!qids.has(it.q.id)) return false;
     if (it.id === state.oxCurrent) return true;
     const r = state.oxAnswers[it.id];
-    if (state.oxFilter === "NEW" && r !== undefined) return false;
-    if (state.oxFilter === "WRONG" && r !== 0) return false;
+    if (state.filterStatus === "UNANSWERED" && r !== undefined) return false;
+    if (state.filterStatus === "WRONG" && r !== 0) return false;
     return true;
   });
 }
 function oxBarHtml(items) {
   const st = oxStats(items);
-  const chip = (v, label) => `<button class="chip${state.oxFilter === v ? " active" : ""}" data-oxf="${v}">${label}</button>`;
+  // 「絞り込み」の状態（未解答のみ・不正解のみ）と同じ設定を切り替える近道
+  const chip = (v, label) => `<button class="chip${state.filterStatus === v ? " active" : ""}" data-oxf="${v}">${label}</button>`;
   return `<div class="ox-bar">
     <div>⭕ 肢別○×　解答 ${st.done}/${st.total}肢・正答率 ${st.rate === null ? "－" : Math.round(st.rate * 100) + "%"}</div>
-    <div class="chip-group">${chip("ALL", "すべて")}${chip("NEW", "未解答")}${chip("WRONG", "間違えた肢")}</div>
+    <div class="chip-group">${chip("ALL", "すべて")}${chip("UNANSWERED", "未解答")}${chip("WRONG", "間違えた肢")}</div>
   </div>`;
 }
 function bindOxBar() {
   document.querySelectorAll("[data-oxf]").forEach(b => b.addEventListener("click", () => {
-    state.oxFilter = b.dataset.oxf;
+    state.filterStatus = b.dataset.oxf;
     state.oxCurrent = null;
-    saveState(); renderAll();
+    saveState(); syncChips(); renderAll();
   }));
 }
 function renderOxCard() {
@@ -650,12 +710,12 @@ function renderOxCard() {
   if (!card) return;
   const items = getOxItems();
   if (!items.length) {
-    const msg = state.oxFilter === "WRONG" ? "間違えた肢はありません。" : state.oxFilter === "NEW" ? "この条件の肢はすべて解答済みです。" : "条件に一致する肢がありません。";
+    const msg = state.filterStatus === "WRONG" ? "間違えた肢はありません。" : state.filterStatus === "UNANSWERED" ? "この条件の肢はすべて解答済みです。" : "条件に一致する肢がありません。";
     card.innerHTML = `${oxBarHtml(items)}<p style="text-align:center;padding:24px 10px 12px;color:var(--text-muted);">${msg}</p>
       <p style="text-align:center;padding-bottom:20px;"><button class="btn btn-primary" id="clearFiltersBtn">絞り込みを解除してすべての肢</button></p>`;
     bindOxBar();
     document.getElementById("clearFiltersBtn").addEventListener("click", () => {
-      state.filterYear = "ALL"; state.filterCat = "ALL"; state.filterStatus = "ALL"; state.searchQuery = ""; state.oxFilter = "ALL";
+      state.filterYear = "ALL"; state.filterCat = "ALL"; state.filterStatus = "ALL"; state.searchQuery = "";
       saveState(); syncChips(); renderAll();
     });
     return;
@@ -679,7 +739,7 @@ function renderOxCard() {
   const resultHtml = !answered ? "" : `
     <div class="ox-result" id="oxResult">
       <div class="result-banner ${r ? "ok" : "ng"}" style="margin-bottom:8px;">${r ? "✅ 正解" : "❌ 不正解"}：この肢は「${labels[it.o ? 0 : 1]}」</div>
-      <div class="choice-exp-item">${escapeHtml(q.explanations[it.n - 1])}</div>
+      <div class="choice-exp-item">${escapeHtml(q.explanations[it.n - 1])}${detailHtml(q, it.n - 1)}</div>
       ${q.verify ? `<div class="verify-alert"><strong>📝 正答の修正：</strong>${q.verify}</div>` : ""}
       ${q.revisionNote ? `<div class="law-revision-alert"><div class="law-revision-title">⚖️ 改正の注意</div><div style="white-space:pre-line;">${q.revisionNote}</div></div>` : ""}
       <div class="exp-note">解説はClaude作成（2026年時点の法令で判断）。正確性は保証されません。</div>
@@ -698,7 +758,7 @@ function renderOxCard() {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        <button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>
+        ${askAnswered(q, it) ? `<button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>` : ""}
       </div>
     </div>
     <details class="ox-stem"><summary>問題文（前提条件）を見る</summary><div class="q-text">${escapeHtml(q.question)}</div></details>
@@ -722,7 +782,8 @@ function renderOxCard() {
     state.flags[q.id] = !state.flags[q.id];
     saveState(); renderAll();
   });
-  document.getElementById("copyPromptTopBtn").addEventListener("click", (e) => openAskMenu(e.currentTarget, q, it));
+  const copyTop = document.getElementById("copyPromptTopBtn");
+  if (copyTop) copyTop.addEventListener("click", (e) => openAskMenu(e.currentTarget, q, it));
   const copyOxExp = document.getElementById("copyPromptExpBtn");
   if (copyOxExp) copyOxExp.addEventListener("click", (e) => openAskMenu(e.currentTarget, q, it));
   const openQ = document.getElementById("oxOpenQBtn");
@@ -738,7 +799,6 @@ function renderOxCard() {
 function setMode(mode) {
   if (mode === "ox" && state.exam) { showToast("模擬試験の途中です"); return; }
   state.mode = mode === "ox" ? "ox" : "q";
-  if (state.mode === "ox" && (state.filterStatus === "UNANSWERED" || state.filterStatus === "WRONG")) state.filterStatus = "ALL";
   saveState(); syncChips(); renderAll(); scrollToCard();
 }
 
@@ -1067,7 +1127,7 @@ function setupTools() {
     if (state.exam) { showToast("模擬試験の途中です"); return; }
     setMenuOpen(false);
     if (oxMode()) {
-      state.oxFilter = "WRONG"; state.oxCurrent = null; saveState(); renderAll(); scrollToCard();
+      state.filterStatus = "WRONG"; state.oxCurrent = null; saveState(); syncChips(); renderAll(); scrollToCard();
       showToast("間違えた肢を出題します");
       return;
     }
@@ -1096,8 +1156,7 @@ function updateFoldSummaries(filtered) {
   const yl = state.filterYear === "ALL" ? "全年度" : ((QUESTIONS.find(q => q.year === state.filterYear) || {}).yearLabel || "");
   const cl = state.filterCat === "ALL" ? "全分野" : state.filterCat;
   const chip = document.querySelector(`#statusFilterGroup .chip[data-status="${state.filterStatus}"]`);
-  const ignored = oxMode() && (state.filterStatus === "UNANSWERED" || state.filterStatus === "WRONG");
-  const sl = state.filterStatus === "ALL" || ignored ? "" : `・${chip ? chip.textContent : ""}`;
+  const sl = state.filterStatus === "ALL" ? "" : `・${chip ? chip.textContent : ""}`;
   const kw = state.searchQuery.trim() ? `・「${state.searchQuery.trim()}」` : "";
   if (fs) fs.textContent = `🔍 絞り込み：${yl}・${cl}${sl}${kw}（${oxMode() ? getOxItems().length + "肢" : filtered.length + "問"}）`;
   if (ns) ns.textContent = `📋 問題一覧（${filtered.length}問）`;
@@ -1164,6 +1223,7 @@ document.querySelectorAll("#catFilterGroup .chip").forEach(chip => {
 document.querySelectorAll("#statusFilterGroup .chip").forEach(chip => {
   chip.addEventListener("click", () => {
     state.filterStatus = chip.dataset.status;
+    if (oxMode()) state.oxCurrent = null;
     saveState();
     syncChips();
     renderAll();
