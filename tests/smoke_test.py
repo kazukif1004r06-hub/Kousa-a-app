@@ -37,10 +37,23 @@ try:
         pg.evaluate("() => { state.currentId = 'R7-01'; renderAll(); }")
         pg.click("#choicesContainer .choice-btn[data-choice='5']")
         check(pg.is_visible(".result-banner"), "解答すると結果が表示される")
+        pg.wait_for_timeout(700)
+        check(pg.evaluate("() => { const r = document.getElementById('resultHead').getBoundingClientRect(); return r.top >= 0 && r.top < 200; }"), "解答後に結果の位置まで自動スクロールする")
         check(pg.is_visible("#copyPromptTopBtn") and "AIに聞く" in pg.inner_text("#copyPromptTopBtn"), "「AIに聞く」ボタンがある")
         pg.click("#copyPromptTopBtn"); pg.wait_for_timeout(200)
         items = pg.evaluate("() => [...document.querySelectorAll('#askMenu .ask-item')].map(b => b.dataset.ai)")
         check(items == ["gemini", "claude", "copy"], f"AIに聞くメニューにGemini・Claude・コピーがある {items}")
+        purposes = pg.evaluate("() => [...document.querySelectorAll('#askMenu .ask-purpose')].map(b => b.dataset.purpose)")
+        check(purposes == ["similar", "table"], f"正解後の聞き方は「検証＋類題」「検証＋一覧表」 {purposes}")
+        prompts = pg.evaluate("""() => { const q = QUESTIONS.find(x => x.id === 'R7-01');
+            const v = buildAskPrompt(q, null, 'table'), si = buildAskPrompt(q, null, 'similar');
+            state.answers['R7-01'] = 1; const why = buildAskPrompt(q, null, 'why'), ps = askPurposes(q).map(x => x[0]);
+            delete state.answers['R7-01']; const hint = buildAskPrompt(q, null), ps0 = askPurposes(q).map(x => x[0]);
+            state.answers['R7-01'] = 5; return {v, si, why, ps, hint, ps0}; }""")
+        check("検証してください" in prompts["v"] and "表にまとめて" in prompts["v"] and "【アプリの正答】肢5" in prompts["v"] and "条文のポイント" in prompts["v"], "検証＋一覧表の質問文にアプリの正答と詳しい解説が入る")
+        check("検証してください" in prompts["si"] and "○×問題を5問" in prompts["si"], "検証＋類題の質問文を作れる")
+        check("検証してください" in prompts["why"] and "肢1を選んで間違えました" in prompts["why"] and prompts["ps"] == ["why", "similar", "table"], "不正解のときは「検証＋間違えた理由」も選べる")
+        check(prompts["ps0"][0] == "hint" and "【アプリの正答】" not in prompts["hint"] and "正答は言わずに" in prompts["hint"], "未解答のときはヒントになり、正答を入れない")
         check(pg.evaluate("() => { const r = document.getElementById('askMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= 390; }"), "AIに聞くメニューが画面からはみ出さない")
         pg.click("#askMenu .ask-item[data-ai='copy']"); pg.wait_for_timeout(200)
         check(not pg.is_visible("#askMenu") and "コピー" in pg.inner_text("#toast"), "コピーを選ぶとメニューが閉じてコピーされる")
@@ -54,8 +67,6 @@ try:
         check(not pg.is_visible("#choicesContainer .exp-more-body"), "詳しい解説は最初は閉じている")
         pg.click("#choicesContainer details.exp-more summary"); pg.wait_for_timeout(200)
         check(pg.is_visible("#choicesContainer .exp-more-body .dl-h"), "▶ 詳しくを押すと見出し付きの解説が開く")
-        pg.wait_for_timeout(700)
-        check(pg.evaluate("() => { const r = document.getElementById('resultHead').getBoundingClientRect(); return r.top >= 0 && r.top < 200; }"), "解答後に結果の位置まで自動スクロールする")
         check(pg.evaluate("() => getComputedStyle(document.querySelector('.nav-footer')).position") == "fixed", "前へ・次へが画面下に固定される")
         # 最初の画面で問題が見える
         pg.evaluate("() => { delete state.answers['R7-01']; renderAll(); window.scrollTo(0, 0); }"); pg.wait_for_timeout(300)
@@ -83,7 +94,7 @@ try:
         check(pg.evaluate("() => getComputedStyle(document.querySelector('#statusFilterGroup .chip[data-status=\"WRONG\"]')).display") != "none", "○×モードでも「不正解のみ」のボタンが表示される")
         check(pg.is_visible("#copyPromptTopBtn") and pg.is_visible("#copyPromptExpBtn"), "○×モードにAIに聞くボタンがある")
         ox_prompt = pg.evaluate("() => { const it = oxItemsAll().find(i => i.id === state.oxCurrent); return buildAskPrompt(it.q, it); }")
-        check("判定してほしい肢" in ox_prompt and "自分の解答" in ox_prompt, "○×用の質問プロンプトを作れる")
+        check("この肢（肢" in ox_prompt and "自分の解答" in ox_prompt and "アプリの判定" in ox_prompt, "○×用の質問プロンプトを作れる")
         pg.click("#nextBtn"); pg.wait_for_timeout(200)
         check(pg.evaluate("() => state.oxCurrent") != pg.evaluate("() => Object.keys(state.oxAnswers)[0]"), "○×で次の肢へ進める")
         check(pg.evaluate("() => document.documentElement.scrollWidth <= 390"), "○×モードも390px幅で横にはみ出さない")

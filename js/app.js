@@ -152,31 +152,78 @@ document.getElementById("timerResetBtn").addEventListener("click", () => {
 // AIへの質問プロンプト（生成・クリップボードにコピー）
 // コピーしたプロンプトは、Gemini・ChatGPT・Claude など好きなAIアプリに貼り付けて質問する
 // ============================================================================
-function buildAskPrompt(q, oxItem) {
-  if (oxItem) return buildOxPrompt(q, oxItem);
-  const userAns = state.answers[q.id];
-  let statusText = "未解答";
-  if (userAns !== undefined) {
-    statusText = hasAnswer(q)
-      ? `自分の選択：肢${userAns}（${isCorrect(q, userAns) ? "正解" : "不正解"}） / 登録されている正答：${answerText(q)}`
-      : `自分の選択：肢${userAns}（正答未登録）`;
-  if (answerSource(q) === "claude") statusText += "\n※登録されている正答はAI（Claude）が2026年時点の法令で推定したもので、公式正答ではありません。正答の妥当性も検証してください。";
-  }
+// 聞き方：解答後は「検証＋間違えた理由」「検証＋類題の作成」「検証＋関連論点の一覧表」、解答前は「ヒント」
+const ASK_ROLE = "あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。";
+const ASK_FREE = "\n\n【聞きたいこと】\n（ほかに聞きたいことがあれば、ここに書いてください）";
+// 解答済みで、結果を見てよい状態か（模擬試験の採点前は未解答として扱う）
+function askAnswered(q, oxItem) {
+  if (oxItem) return state.oxAnswers[oxItem.id] !== undefined;
+  return currentUserAns(q) !== undefined && !examHidden();
+}
+function askWrong(q, oxItem) {
+  if (oxItem) return state.oxAnswers[oxItem.id] === 0;
+  const a = currentUserAns(q);
+  return askAnswered(q) && hasAnswer(q) && !isCorrect(q, a);
+}
+function askPurposes(q, oxItem) {
+  if (!askAnswered(q, oxItem)) return [["hint", "💡 ヒントをもらう"]];
+  const list = [];
+  // 「間違えた理由」は不正解のときだけ
+  if (askWrong(q, oxItem)) list.push(["why", "✅ 検証＋🔍 間違えた理由の分析"]);
+  list.push(["similar", "✅ 検証＋📝 類題の作成"], ["table", "✅ 検証＋📊 関連論点の一覧表"]);
+  return list;
+}
+function expPlain(q, idx, compact) {
+  const e = q.explanations[idx] || "";
+  const d = !compact && q.details && q.details[idx] ? "\n" + q.details[idx].replace(/^■\s*/gm, "　・") : "";
+  return e + d;
+}
+// compact: 詳しい解説（details）を省いた短い版（ClaudeのURLに入れるとき用）
+function buildAskPrompt(q, oxItem, purpose, compact) {
+  const answered = askAnswered(q, oxItem);
+  purpose = answered ? (purpose && purpose !== "hint" ? purpose : askPurposes(q, oxItem)[0][0]) : "hint";
   const userMemo = (state.memos[q.id] || "").trim();
-  const memoBlock = userMemo ? `\n【自分の法令集メモ・疑問点】\n${userMemo}\n` : "";
+  const memoBlock = userMemo ? `\n\n【自分の法令集メモ・疑問点】\n${userMemo}` : "";
+  const notOfficial = answerSource(q) !== "official";
+  const srcNote = notOfficial ? "※このアプリの正答・解説はAI（Claude）が2026年時点の法令で推定したもので、国交省の公式正答ではありません。" : "※正答は国交省の公表正答です（解説はAI（Claude）が作成）。";
+  const head = `【出題年度・問題番号】${q.original ? "オリジナル練習問題（過去問ではない）" : q.yearLabel + " 考査A"} 【No.${q.num}】${oxItem ? `の肢${oxItem.n}` : ""}（分野: ${q.category}）`;
+  const imgNote = q.image && !oxItem ? "※問題文は原本PDFから書き起こしたものです。図・表がある場合や文字に疑問がある場合は、添付した問題画像の内容を正として読んでください。\n" : "";
 
-  return `あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。
-以下の建築基準適合判定資格者検定「考査A」の問題について、各選択肢（1〜5）の正誤の根拠となる具体的な条文番号（建築基準法・同施行令・関係法令）と、令和7年4月施行の改正建築基準法・建築物省エネ法の影響がある場合はその変更点も含めて分かりやすく解説してください。
+  if (oxItem) {
+    const it = oxItem, labels = OX_LABELS[it.type];
+    const r = state.oxAnswers[it.id];
+    const appLabel = labels[it.o ? 0 : 1];
+    const userLabel = r === undefined ? null : labels[(r ? it.o : !it.o) ? 0 : 1];
+    const body = `${head}\n\n【問題文（前提条件）】\n${q.question}\n\n【この肢（肢${it.n}）】\n${q.choices[it.n - 1]}`;
+    const appBlock = `\n\n【アプリの判定】「${appLabel}」\n【アプリの解説】\n${expPlain(q, it.n - 1, compact)}\n${srcNote}`;
+    const tasks = {
+      hint: `以下の肢について、まだ解答していません。「${labels[0]}」か「${labels[1]}」かの答えは言わずに、判断するためのヒント（見るべき条文・着眼点）を教えてください。`,
+      why: `私は「${userLabel}」と答えて間違えました。なぜ間違えやすいのか、肢の文のどこがひっかけなのか、次に同じ間違いをしないための判断のコツを教えてください。`,
+      similar: `この肢と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（${labels[0]}／${labels[1]}）と根拠となる条文番号は最後にまとめて示してください。`,
+      table: `この肢の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの表にまとめてください。`
+    };
+    if (purpose === "hint") return `${ASK_ROLE}\n${tasks.hint}\n\n${body}${memoBlock}${ASK_FREE}`;
+    const verify = "以下の肢について、次の2つをお願いします。\n1. このアプリの判定と解説が、現行の法令に照らして正しいか検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. " + (tasks[purpose] || tasks.similar);
+    const status = `\n【自分の解答】「${userLabel}」（${r ? "正解" : "不正解"}）`;
+    return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
+  }
 
-【出題年度・問題番号】${q.original ? "オリジナル練習問題（過去問ではない）" : q.yearLabel + " 考査A"} 【No.${q.num}】（分野: ${q.category}）${q.verify ? "\n※このアプリでは正答を修正済み・要確認の問題です。正答の妥当性もあわせて検証してください。" : ""}
-【解答状況】${statusText}
-
-${q.image ? `※問題文は原本PDFから書き起こしたものです。図・表がある場合や文字に疑問がある場合は、添付した問題画像の内容を正として読んでください。\n` : ""}
-【問題文】
-${q.question}
-
-【選択肢】
-${q.choices.map((c, i) => `${i + 1}. ${c}`).join("\n")}${memoBlock}`;
+  const userAns = currentUserAns(q);
+  const choices = q.choices.map((c, i) => `${i + 1}. ${c}`).join("\n");
+  const body = `${head}\n\n${imgNote}【問題文】\n${q.question}\n\n【選択肢】\n${choices}`;
+  const appBlock = hasAnswer(q)
+    ? `\n\n【アプリの正答】${answerText(q)}\n【アプリの解説】\n${q.choices.map((c, i) => `肢${i + 1}：${expPlain(q, i, compact)}`).join("\n\n")}\n${srcNote}`
+    : "";
+  const status = answered ? `\n【自分の選択】肢${userAns}${hasAnswer(q) ? `（${isCorrect(q, userAns) ? "正解" : "不正解"}）` : ""}` : "";
+  const tasks = {
+    hint: "以下の問題をまだ解答していません。正答は言わずに、各肢を判断するためのヒント（見るべき条文・着眼点・ひっかけやすい点）を教えてください。",
+    why: `私は肢${userAns}を選んで間違えました。なぜ肢${userAns}を選んでしまいやすいのか、どこで読み違えたか、問題文や肢のどこがひっかけなのか、次に同じ間違いをしないための判断のコツを教えてください。`,
+    similar: "この問題と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（正しい／誤り）と根拠となる条文番号は最後にまとめて示してください。",
+    table: "この問題の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの表にまとめてください。"
+  };
+  if (purpose === "hint") return `${ASK_ROLE}\n${tasks.hint}\n\n${body}${memoBlock}${ASK_FREE}`;
+  const verify = `以下の問題について、次の2つをお願いします。\n1. このアプリの${hasAnswer(q) ? "正答と解説" : "解説"}が、現行の法令に照らして正しいか検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. ` + (tasks[purpose] || tasks.similar);
+  return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
 }
 
 function copyTextToClipboard(text) {
@@ -202,42 +249,24 @@ function copyTextToClipboard(text) {
   return ok;
 }
 
-function buildOxPrompt(q, it) {
-  const labels = OX_LABELS[it.type];
-  const r = state.oxAnswers[it.id];
-  const userLabel = r === undefined ? null : labels[(r ? it.o : !it.o) ? 0 : 1];
-  let statusText = r === undefined
-    ? "未解答"
-    : `自分の解答：「${userLabel}」（${r ? "正解" : "不正解"}） / アプリの判定：「${labels[it.o ? 0 : 1]}」`;
-  if (r !== undefined && answerSource(q) !== "official") statusText += "\n※アプリの判定はAI（Claude）が2026年時点の法令で推定したもので、公式のものではありません。判定の妥当性も検証してください。";
-  const userMemo = (state.memos[q.id] || "").trim();
-  const memoBlock = userMemo ? `\n\n【自分の法令集メモ・疑問点】\n${userMemo}` : "";
-  return `あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。
-以下は建築基準適合判定資格者検定「考査A」の問題の1つの肢です。この肢が「${labels[0]}」か「${labels[1]}」かを判定し、根拠となる具体的な条文番号（建築基準法・同施行令・関係法令）を挙げて分かりやすく解説してください。令和7年4月施行の改正建築基準法・建築物省エネ法の影響がある場合は、その変更点も含めてください。
-
-【出題年度・問題番号】${q.yearLabel} 考査A 【No.${q.num}】の肢${it.n}（分野: ${q.category}）${q.verify ? "\n※このアプリでは正答を修正済み・要確認の問題です。" : ""}
-【解答状況】${statusText}
-
-【問題文（前提条件）】
-${q.question}
-
-【判定してほしい肢（肢${it.n}）】
-${q.choices[it.n - 1]}${memoBlock}`;
-}
-
-function copyAskPrompt(q, oxItem) {
-  const copied = copyTextToClipboard(buildAskPrompt(q, oxItem));
-  showToast(copied ? "📋 質問プロンプトをコピーしました。使いたいAIアプリに貼り付けて質問してください" : "コピーに失敗しました");
-}
 
 // 「🤖 AIに聞く」メニュー：Gemini／Claude を開く、またはコピーだけ
 const AI_TARGETS = {
   gemini: { url: () => "https://gemini.google.com/app", toast: "✨ 質問文をコピーしました。Geminiの入力欄を長押しして貼り付け、送信してください" },
   // Claude は ?q= で質問文を入力済みにできる（アプリで開いた場合などは貼り付けが必要）
-  claude: { url: (p) => "https://claude.ai/new?q=" + encodeURIComponent(p), toast: "🟠 Claudeを開きます。質問文が入っていない場合は、コピー済みなので貼り付けて送信してください" },
+  claude: { url: claudeUrl, toast: "🟠 Claudeを開きます。質問文が入っていない場合は、コピー済みなので貼り付けて送信してください" },
 };
-function askAI(target, q, oxItem) {
-  const prompt = buildAskPrompt(q, oxItem);
+// 質問文が長すぎるとURLに入らないので、詳しい解説を省いた短い版を入れる。それでも長ければ開くだけにする（全文はコピー済み）
+function claudeUrl(full, q, oxItem, purpose) {
+  for (const text of [full, buildAskPrompt(q, oxItem, purpose, true)]) {
+    const u = "https://claude.ai/new?q=" + encodeURIComponent(text);
+    if (u.length <= CLAUDE_URL_MAX) return u;
+  }
+  return "https://claude.ai/new";
+}
+const CLAUDE_URL_MAX = 14000;
+function askAI(target, q, oxItem, purpose) {
+  const prompt = buildAskPrompt(q, oxItem, purpose);
   const copied = copyTextToClipboard(prompt);
   if (target === "copy") {
     showToast(copied ? "📋 質問プロンプトをコピーしました。使いたいAIアプリに貼り付けて質問してください" : "コピーに失敗しました");
@@ -245,7 +274,7 @@ function askAI(target, q, oxItem) {
   }
   const t = AI_TARGETS[target];
   // iPhoneのSafariでポップアップとして止められないよう、タップの処理の中ですぐ開く
-  window.open(t.url(prompt), "_blank", "noopener,noreferrer");
+  window.open(t.url(prompt, q, oxItem, purpose), "_blank", "noopener,noreferrer");
   showToast(copied ? t.toast : "コピーに失敗しました。開いた画面で質問してください");
 }
 function closeAskMenu() {
@@ -261,7 +290,12 @@ function openAskMenu(btn, q, oxItem) {
   m.id = "askMenu";
   m.className = "ask-menu";
   m.setAttribute("role", "menu");
+  const purposes = askPurposes(q, oxItem);
+  let purpose = purposes[0][0];
   m.innerHTML = `
+    <div class="ask-label">何を聞く？</div>
+    <div class="ask-purposes">${purposes.map(([v, l], i) => `<button class="ask-purpose${i === 0 ? " active" : ""}" data-purpose="${v}" aria-pressed="${i === 0}">${l}</button>`).join("")}</div>
+    <div class="ask-label">どこで聞く？</div>
     <button class="ask-item gemini" role="menuitem" data-ai="gemini">✨ Geminiで聞く</button>
     <button class="ask-item claude" role="menuitem" data-ai="claude">🟠 Claudeで聞く</button>
     <button class="ask-item copy" role="menuitem" data-ai="copy">📋 コピー<small>ほかのAIアプリに貼り付け</small></button>`;
@@ -275,10 +309,16 @@ function openAskMenu(btn, q, oxItem) {
   m.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + window.scrollY) + "px";
   btn.setAttribute("aria-expanded", "true");
   m.addEventListener("click", (e) => {
+    const pb = e.target.closest(".ask-purpose");
+    if (pb) {
+      purpose = pb.dataset.purpose;
+      m.querySelectorAll(".ask-purpose").forEach(x => { x.classList.toggle("active", x === pb); x.setAttribute("aria-pressed", x === pb); });
+      return;
+    }
     const b = e.target.closest(".ask-item");
     if (!b) return;
     closeAskMenu();
-    askAI(b.dataset.ai, q, oxItem);
+    askAI(b.dataset.ai, q, oxItem, purpose);
   });
 }
 document.addEventListener("click", (e) => {
