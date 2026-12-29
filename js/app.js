@@ -152,8 +152,9 @@ document.getElementById("timerResetBtn").addEventListener("click", () => {
 // AIへの質問プロンプト（生成・クリップボードにコピー）
 // コピーしたプロンプトは、Gemini・ChatGPT・Claude など好きなAIアプリに貼り付けて質問する
 // ============================================================================
-// 聞き方：解答後は「検証＋間違えた理由」「検証＋類題の作成」「検証＋関連論点の一覧表」、解答前は「ヒント」
+// 聞き方：「検証＋分析」「検証＋類題」「検証＋一覧表（PDF）」。「AIに聞く」は解答後だけ表示する
 const ASK_ROLE = "あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。";
+const ASK_PDF_NOTE = "PDFファイルを作成できない場合は、そのまま印刷やPDF保存がしやすい表の形で示してください。";
 const ASK_FREE = "\n\n【聞きたいこと】\n（ほかに聞きたいことがあれば、ここに書いてください）";
 // 解答済みで、結果を見てよい状態か（模擬試験の採点前は未解答として扱う）
 function askAnswered(q, oxItem) {
@@ -166,11 +167,10 @@ function askWrong(q, oxItem) {
   return askAnswered(q) && hasAnswer(q) && !isCorrect(q, a);
 }
 function askPurposes(q, oxItem) {
-  if (!askAnswered(q, oxItem)) return [["hint", "💡 ヒントをもらう"]];
   const list = [];
   // 分析：不正解なら間違えた理由、正解なら判断の確認とひっかけの分析
   list.push(["why", "✅ 検証＋🔍 分析"]);
-  list.push(["similar", "✅ 検証＋📝 類題"], ["table", "✅ 検証＋📊 一覧表"]);
+  list.push(["similar", "✅ 検証＋📝 類題"], ["table", "✅ 検証＋📊 一覧表（PDF）"]);
   return list;
 }
 function expPlain(q, idx, compact) {
@@ -181,7 +181,7 @@ function expPlain(q, idx, compact) {
 // compact: 詳しい解説（details）を省いた短い版（ClaudeのURLに入れるとき用）
 function buildAskPrompt(q, oxItem, purpose, compact) {
   const answered = askAnswered(q, oxItem);
-  purpose = answered ? (purpose && purpose !== "hint" ? purpose : askPurposes(q, oxItem)[0][0]) : "hint";
+  purpose = purpose && purpose !== "hint" ? purpose : "why";
   const userMemo = (state.memos[q.id] || "").trim();
   const memoBlock = userMemo ? `\n\n【自分の法令集メモ・疑問点】\n${userMemo}` : "";
   const notOfficial = answerSource(q) !== "official";
@@ -197,14 +197,12 @@ function buildAskPrompt(q, oxItem, purpose, compact) {
     const body = `${head}\n\n【問題文（前提条件）】\n${q.question}\n\n【この肢（肢${it.n}）】\n${q.choices[it.n - 1]}`;
     const appBlock = `\n\n【アプリの判定】「${appLabel}」\n【アプリの解説】\n${expPlain(q, it.n - 1, compact)}\n${srcNote}`;
     const tasks = {
-      hint: `以下の肢について、まだ解答していません。「${labels[0]}」か「${labels[1]}」かの答えは言わずに、判断するためのヒント（見るべき条文・着眼点）を教えてください。`,
       why: r === 0
         ? `私は「${userLabel}」と答えて間違えました。なぜ間違えやすいのか、肢の文のどこがひっかけなのか、次に同じ間違いをしないための判断のコツを教えてください。`
         : `私は「${userLabel}」と答えて正解しましたが、確実に判断できたか確認したいです。どの条文のどの部分で判断すべきか、肢の文のどこがひっかけになりやすいか、本番で迷わないための判断のコツを教えてください。`,
       similar: `この肢と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（${labels[0]}／${labels[1]}）と根拠となる条文番号は最後にまとめて示してください。`,
-      table: `この肢の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの表にまとめてください。`
+      table: `この肢の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの一覧表にまとめ、印刷できるPDFファイル（A4）として作成してください。${ASK_PDF_NOTE}`
     };
-    if (purpose === "hint") return `${ASK_ROLE}\n${tasks.hint}\n\n${body}${memoBlock}${ASK_FREE}`;
     const verify = "以下の肢について、次の2つをお願いします。\n1. このアプリの判定と解説の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. " + (tasks[purpose] || tasks.similar);
     const status = `\n【自分の解答】「${userLabel}」（${r ? "正解" : "不正解"}）`;
     return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
@@ -218,13 +216,11 @@ function buildAskPrompt(q, oxItem, purpose, compact) {
     : "";
   const status = answered ? `\n【自分の選択】肢${userAns}${hasAnswer(q) ? `（${isCorrect(q, userAns) ? "正解" : "不正解"}）` : ""}` : "";
   const tasks = {
-    hint: "以下の問題をまだ解答していません。正答は言わずに、各肢を判断するためのヒント（見るべき条文・着眼点・ひっかけやすい点）を教えてください。",
     why: askWrong(q) || !hasAnswer(q) ? `私は肢${userAns}を選んで${hasAnswer(q) ? "間違えました" : "います"}。なぜ肢${userAns}を選んでしまいやすいのか、どこで読み違えたか、問題文や肢のどこがひっかけなのか、次に同じ間違いをしないための判断のコツを教えてください。`
       : `私は肢${userAns}を選んで正解しましたが、確実に判断できたか確認したいです。各肢をどの条文のどの部分で判断すべきか、どの肢がひっかけになりやすいか、本番で迷わないための判断のコツを教えてください。`,
     similar: "この問題と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（正しい／誤り）と根拠となる条文番号は最後にまとめて示してください。",
-    table: "この問題の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの表にまとめてください。"
+    table: `この問題の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの一覧表にまとめ、印刷できるPDFファイル（A4）として作成してください。${ASK_PDF_NOTE}`
   };
-  if (purpose === "hint") return `${ASK_ROLE}\n${tasks.hint}\n\n${body}${memoBlock}${ASK_FREE}`;
   const verify = `以下の問題について、次の2つをお願いします。\n1. このアプリの${hasAnswer(q) ? "正答と解説" : "解説"}の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. ` + (tasks[purpose] || tasks.similar);
   return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
 }
@@ -297,7 +293,7 @@ function openAskMenu(btn, q, oxItem) {
   let purpose = purposes[0][0];
   m.innerHTML = `
     <div class="ask-label">何を聞く？</div>
-    <div class="ask-help">検証：アプリの正答・解説が正しいか／分析：間違えた理由／類題：○×問題5問／一覧表：関連論点の表</div>
+    <div class="ask-help">検証：アプリの正答・解説が正しいか／分析：間違えた理由／類題：○×問題5問／一覧表：関連論点の表をPDFで</div>
     <div class="ask-purposes">${purposes.map(([v, l], i) => `<button class="ask-purpose${i === 0 ? " active" : ""}" data-purpose="${v}" aria-pressed="${i === 0}">${l}</button>`).join("")}</div>
     <div class="ask-label">どこで聞く？</div>
     <button class="ask-item gemini" role="menuitem" data-ai="gemini">✨ Geminiで聞く</button>
@@ -540,7 +536,7 @@ function renderQuestionCard(filtered) {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        <button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>
+        ${askAnswered(q) ? `<button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>` : ""}
         ${isAnswered && !examActive() ? `<button class="btn btn-sm" id="clearAnsBtn">解答クリア</button>` : ""}
       </div>
     </div>
@@ -612,7 +608,8 @@ function renderQuestionCard(filtered) {
   });
 
   // 質問プロンプトのコピー
-  document.getElementById("copyPromptTopBtn").addEventListener("click", (e) => openAskMenu(e.currentTarget, q));
+  const copyTop = document.getElementById("copyPromptTopBtn");
+  if (copyTop) copyTop.addEventListener("click", (e) => openAskMenu(e.currentTarget, q));
 
   const copyExp = document.getElementById("copyPromptExpBtn");
   if (copyExp) copyExp.addEventListener("click", (e) => openAskMenu(e.currentTarget, q));
@@ -761,7 +758,7 @@ function renderOxCard() {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        <button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>
+        ${askAnswered(q, it) ? `<button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>` : ""}
       </div>
     </div>
     <details class="ox-stem"><summary>問題文（前提条件）を見る</summary><div class="q-text">${escapeHtml(q.question)}</div></details>
@@ -785,7 +782,8 @@ function renderOxCard() {
     state.flags[q.id] = !state.flags[q.id];
     saveState(); renderAll();
   });
-  document.getElementById("copyPromptTopBtn").addEventListener("click", (e) => openAskMenu(e.currentTarget, q, it));
+  const copyTop = document.getElementById("copyPromptTopBtn");
+  if (copyTop) copyTop.addEventListener("click", (e) => openAskMenu(e.currentTarget, q, it));
   const copyOxExp = document.getElementById("copyPromptExpBtn");
   if (copyOxExp) copyOxExp.addEventListener("click", (e) => openAskMenu(e.currentTarget, q, it));
   const openQ = document.getElementById("oxOpenQBtn");

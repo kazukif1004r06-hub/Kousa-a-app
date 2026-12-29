@@ -48,13 +48,15 @@ try:
         prompts = pg.evaluate("""() => { const q = QUESTIONS.find(x => x.id === 'R7-01');
             const v = buildAskPrompt(q, null, 'table'), si = buildAskPrompt(q, null, 'similar'), ok = buildAskPrompt(q, null, 'why');
             state.answers['R7-01'] = 1; const why = buildAskPrompt(q, null, 'why'), ps = askPurposes(q).map(x => x[0]);
-            delete state.answers['R7-01']; const hint = buildAskPrompt(q, null), ps0 = askPurposes(q).map(x => x[0]);
-            state.answers['R7-01'] = 5; return {v, si, why, ps, hint, ps0, ok}; }""")
+            delete state.answers['R7-01']; renderAll(); const hint = !document.getElementById('copyPromptTopBtn'), ps0 = askPurposes(q).map(x => x[0]);
+            state.answers['R7-01'] = 5; renderAll(); return {v, si, why, ps, hint, ps0, ok}; }""")
         check("肢5を選んで正解しました" in prompts["ok"] and "検証してください" in prompts["ok"], "正解のときの分析は判断の確認の質問文になる")
-        check("検証してください" in prompts["v"] and "表にまとめて" in prompts["v"] and "【アプリの正答】肢5" in prompts["v"] and "条文のポイント" in prompts["v"], "検証＋一覧表の質問文にアプリの正答と詳しい解説が入る")
+        check("検証してください" in prompts["v"] and "一覧表にまとめ" in prompts["v"] and "【アプリの正答】肢5" in prompts["v"] and "条文のポイント" in prompts["v"], "検証＋一覧表の質問文にアプリの正答と詳しい解説が入る")
         check("検証してください" in prompts["si"] and "○×問題を5問" in prompts["si"], "検証＋類題の質問文を作れる")
         check("検証してください" in prompts["why"] and "肢1を選んで間違えました" in prompts["why"] and prompts["ps"] == ["why", "similar", "table"], "不正解のときは「検証＋間違えた理由」も選べる")
-        check(prompts["ps0"][0] == "hint" and "【アプリの正答】" not in prompts["hint"] and "正答は言わずに" in prompts["hint"], "未解答のときはヒントになり、正答を入れない")
+        check(prompts["hint"] and "hint" not in prompts["ps0"], "解答前は「AIに聞く」を出さない（ヒントはなし）")
+        check("PDFファイル" in prompts["v"], "一覧表はPDFでの作成を頼む")
+        pg.click("#copyPromptTopBtn"); pg.wait_for_timeout(200)
         check(pg.evaluate("() => { const r = document.getElementById('askMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= 390; }"), "AIに聞くメニューが画面からはみ出さない")
         pg.keyboard.press("Escape"); pg.click("#copyPromptExpBtn"); pg.wait_for_timeout(200)
         check(pg.evaluate("() => { const r = document.getElementById('askMenu').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }"), "解答後のAIに聞くメニューが画面の上下からはみ出さない")
