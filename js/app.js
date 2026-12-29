@@ -54,6 +54,9 @@ function loadState() {
         // 廃止した絞り込み（要確認・Claude解答・確度低）を保存していた場合の読み替え
         if (state.filterStatus === "LOWCONF") state.filterStatus = "MIDLOWCONF";
         if (state.filterStatus === "VERIFY" || state.filterStatus === "CLAUDE") state.filterStatus = "ALL";
+        // 旧版の○×専用の絞り込み（oxFilter）は「状態」の絞り込みに統合
+        if (state.mode === "ox" && state.filterStatus === "ALL" && (state.oxFilter === "NEW" || state.oxFilter === "WRONG")) state.filterStatus = state.oxFilter === "NEW" ? "UNANSWERED" : "WRONG";
+        state.oxFilter = "ALL";
       }
     }
   } catch (e) {
@@ -97,6 +100,20 @@ function answerText(q) {
 }
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+// 「▶ 詳しく」：肢ごとの詳しい解説（q.details）。「■ 見出し：」の行は見出しとして太字にする
+function detailHtml(q, idx) {
+  const d = q.details && q.details[idx];
+  if (!d) return "";
+  const body = escapeHtml(d).split("\n").map(line => {
+    const m = line.match(/^■\s*([^：]+)：(.*)$/);
+    return m ? `<div class="dl"><span class="dl-h">${m[1]}</span>${m[2]}</div>` : `<div class="dl">${line}</div>`;
+  }).join("");
+  return `<details class="exp-more"><summary>詳しく</summary><div class="exp-more-body">${body}</div></details>`;
+}
+function pointHtml(q) {
+  return q.point ? `<div class="q-point"><span class="q-point-h">💡 この問題のポイント</span>${escapeHtml(q.point)}</div>` : "";
 }
 
 function showToast(msg) {
@@ -408,7 +425,7 @@ function renderQuestionCard(filtered) {
     let cls = "choice-btn";
     const exp = showResult ? (q.explanations[idx] || "") : "";
     const isKey = hasAnswer(q) && answerList(q).includes(num);
-    const expHtmlItem = exp ? `<div class="choice-exp-item inline${isKey ? " is-key" : ""}${num === userAns && hasAnswer(q) && !isKey ? " is-user-ng" : ""}">${escapeHtml(exp)}</div>` : "";
+    const expHtmlItem = exp ? `<div class="choice-exp-item inline${isKey ? " is-key" : ""}${num === userAns && hasAnswer(q) && !isKey ? " is-user-ng" : ""}">${escapeHtml(exp)}${detailHtml(q, idx)}</div>` : "";
     if (isAnswered) {
       const isAns = answerList(q).includes(num);
       if (hideResult || !hasAnswer(q)) { if (num === userAns) cls += " selected-pending"; }
@@ -442,7 +459,8 @@ function renderQuestionCard(filtered) {
     resultHeadHtml = `
       <div class="result-head" id="resultHead">
         ${banner}
-        ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）</div>` : ""}
+        ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）${q.details ? "。「▶ 詳しく」で条文の内容や覚え方を開けます" : ""}</div>` : ""}
+        ${pointHtml(q)}
         <div class="result-actions">
           <button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聞く</button>
         </div>
@@ -625,24 +643,25 @@ function getOxItems() {
     if (!qids.has(it.q.id)) return false;
     if (it.id === state.oxCurrent) return true;
     const r = state.oxAnswers[it.id];
-    if (state.oxFilter === "NEW" && r !== undefined) return false;
-    if (state.oxFilter === "WRONG" && r !== 0) return false;
+    if (state.filterStatus === "UNANSWERED" && r !== undefined) return false;
+    if (state.filterStatus === "WRONG" && r !== 0) return false;
     return true;
   });
 }
 function oxBarHtml(items) {
   const st = oxStats(items);
-  const chip = (v, label) => `<button class="chip${state.oxFilter === v ? " active" : ""}" data-oxf="${v}">${label}</button>`;
+  // 「絞り込み」の状態（未解答のみ・不正解のみ）と同じ設定を切り替える近道
+  const chip = (v, label) => `<button class="chip${state.filterStatus === v ? " active" : ""}" data-oxf="${v}">${label}</button>`;
   return `<div class="ox-bar">
     <div>⭕ 肢別○×　解答 ${st.done}/${st.total}肢・正答率 ${st.rate === null ? "－" : Math.round(st.rate * 100) + "%"}</div>
-    <div class="chip-group">${chip("ALL", "すべて")}${chip("NEW", "未解答")}${chip("WRONG", "間違えた肢")}</div>
+    <div class="chip-group">${chip("ALL", "すべて")}${chip("UNANSWERED", "未解答")}${chip("WRONG", "間違えた肢")}</div>
   </div>`;
 }
 function bindOxBar() {
   document.querySelectorAll("[data-oxf]").forEach(b => b.addEventListener("click", () => {
-    state.oxFilter = b.dataset.oxf;
+    state.filterStatus = b.dataset.oxf;
     state.oxCurrent = null;
-    saveState(); renderAll();
+    saveState(); syncChips(); renderAll();
   }));
 }
 function renderOxCard() {
@@ -650,12 +669,12 @@ function renderOxCard() {
   if (!card) return;
   const items = getOxItems();
   if (!items.length) {
-    const msg = state.oxFilter === "WRONG" ? "間違えた肢はありません。" : state.oxFilter === "NEW" ? "この条件の肢はすべて解答済みです。" : "条件に一致する肢がありません。";
+    const msg = state.filterStatus === "WRONG" ? "間違えた肢はありません。" : state.filterStatus === "UNANSWERED" ? "この条件の肢はすべて解答済みです。" : "条件に一致する肢がありません。";
     card.innerHTML = `${oxBarHtml(items)}<p style="text-align:center;padding:24px 10px 12px;color:var(--text-muted);">${msg}</p>
       <p style="text-align:center;padding-bottom:20px;"><button class="btn btn-primary" id="clearFiltersBtn">絞り込みを解除してすべての肢</button></p>`;
     bindOxBar();
     document.getElementById("clearFiltersBtn").addEventListener("click", () => {
-      state.filterYear = "ALL"; state.filterCat = "ALL"; state.filterStatus = "ALL"; state.searchQuery = ""; state.oxFilter = "ALL";
+      state.filterYear = "ALL"; state.filterCat = "ALL"; state.filterStatus = "ALL"; state.searchQuery = "";
       saveState(); syncChips(); renderAll();
     });
     return;
@@ -679,7 +698,8 @@ function renderOxCard() {
   const resultHtml = !answered ? "" : `
     <div class="ox-result" id="oxResult">
       <div class="result-banner ${r ? "ok" : "ng"}" style="margin-bottom:8px;">${r ? "✅ 正解" : "❌ 不正解"}：この肢は「${labels[it.o ? 0 : 1]}」</div>
-      <div class="choice-exp-item">${escapeHtml(q.explanations[it.n - 1])}</div>
+      <div class="choice-exp-item">${escapeHtml(q.explanations[it.n - 1])}${detailHtml(q, it.n - 1)}</div>
+      ${pointHtml(q)}
       ${q.verify ? `<div class="verify-alert"><strong>📝 正答の修正：</strong>${q.verify}</div>` : ""}
       ${q.revisionNote ? `<div class="law-revision-alert"><div class="law-revision-title">⚖️ 改正の注意</div><div style="white-space:pre-line;">${q.revisionNote}</div></div>` : ""}
       <div class="exp-note">解説はClaude作成（2026年時点の法令で判断）。正確性は保証されません。</div>
@@ -738,7 +758,6 @@ function renderOxCard() {
 function setMode(mode) {
   if (mode === "ox" && state.exam) { showToast("模擬試験の途中です"); return; }
   state.mode = mode === "ox" ? "ox" : "q";
-  if (state.mode === "ox" && (state.filterStatus === "UNANSWERED" || state.filterStatus === "WRONG")) state.filterStatus = "ALL";
   saveState(); syncChips(); renderAll(); scrollToCard();
 }
 
@@ -1067,7 +1086,7 @@ function setupTools() {
     if (state.exam) { showToast("模擬試験の途中です"); return; }
     setMenuOpen(false);
     if (oxMode()) {
-      state.oxFilter = "WRONG"; state.oxCurrent = null; saveState(); renderAll(); scrollToCard();
+      state.filterStatus = "WRONG"; state.oxCurrent = null; saveState(); syncChips(); renderAll(); scrollToCard();
       showToast("間違えた肢を出題します");
       return;
     }
@@ -1096,8 +1115,7 @@ function updateFoldSummaries(filtered) {
   const yl = state.filterYear === "ALL" ? "全年度" : ((QUESTIONS.find(q => q.year === state.filterYear) || {}).yearLabel || "");
   const cl = state.filterCat === "ALL" ? "全分野" : state.filterCat;
   const chip = document.querySelector(`#statusFilterGroup .chip[data-status="${state.filterStatus}"]`);
-  const ignored = oxMode() && (state.filterStatus === "UNANSWERED" || state.filterStatus === "WRONG");
-  const sl = state.filterStatus === "ALL" || ignored ? "" : `・${chip ? chip.textContent : ""}`;
+  const sl = state.filterStatus === "ALL" ? "" : `・${chip ? chip.textContent : ""}`;
   const kw = state.searchQuery.trim() ? `・「${state.searchQuery.trim()}」` : "";
   if (fs) fs.textContent = `🔍 絞り込み：${yl}・${cl}${sl}${kw}（${oxMode() ? getOxItems().length + "肢" : filtered.length + "問"}）`;
   if (ns) ns.textContent = `📋 問題一覧（${filtered.length}問）`;
@@ -1164,6 +1182,7 @@ document.querySelectorAll("#catFilterGroup .chip").forEach(chip => {
 document.querySelectorAll("#statusFilterGroup .chip").forEach(chip => {
   chip.addEventListener("click", () => {
     state.filterStatus = chip.dataset.status;
+    if (oxMode()) state.oxCurrent = null;
     saveState();
     syncChips();
     renderAll();

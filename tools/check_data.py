@@ -56,10 +56,21 @@ for fn in sorted(os.listdir(DATA)):
             marked = [i + 1 for i, x in enumerate(exps) if "正答肢" in x or x.startswith("【正答")]
             if sorted(marked) != sorted(al):
                 p(f"解説の正答肢の印 {marked} と answer {al} が一致しません")
+        if "details" in q:
+            ds = q["details"]
+            if not isinstance(ds, list) or len(ds) != 5 or not all(isinstance(x, str) and x.strip() for x in ds):
+                p("details は空でない文字列5つにしてください")
+            else:
+                for i, x in enumerate(ds):
+                    if not x.startswith("■"): p(f"details[{i}] は「■ 見出し：」で始めてください")
+                    if "【" in x[:3]: p(f"details[{i}] に判定（【正しい】など）を書かないでください（判定は explanations に書く）")
+        if "point" in q and not (isinstance(q["point"], str) and q["point"].strip()):
+            p("point が空です")
         if q.get("image") and not os.path.exists(os.path.join(ROOT, "images", f"{qid}.png")):
             p("images/ に画像がありません")
 
 print(f"問題数: {total}")
+print(f"詳しい解説あり: {sum(1 for fn in sorted(os.listdir(DATA)) if fn.endswith('.js') for q in load(os.path.join(DATA, fn)) if q.get('details'))}問")
 for w in warnings: print("注意:", w)
 for e in errors: print("エラー:", e)
 if errors:
