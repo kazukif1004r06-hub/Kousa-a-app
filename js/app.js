@@ -169,8 +169,8 @@ function askPurposes(q, oxItem) {
   if (!askAnswered(q, oxItem)) return [["hint", "💡 ヒントをもらう"]];
   const list = [];
   // 「間違えた理由」は不正解のときだけ
-  if (askWrong(q, oxItem)) list.push(["why", "✅ 検証＋🔍 間違えた理由の分析"]);
-  list.push(["similar", "✅ 検証＋📝 類題の作成"], ["table", "✅ 検証＋📊 関連論点の一覧表"]);
+  if (askWrong(q, oxItem)) list.push(["why", "✅ 検証＋🔍 分析"]);
+  list.push(["similar", "✅ 検証＋📝 類題"], ["table", "✅ 検証＋📊 一覧表"]);
   return list;
 }
 function expPlain(q, idx, compact) {
@@ -203,7 +203,7 @@ function buildAskPrompt(q, oxItem, purpose, compact) {
       table: `この肢の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの表にまとめてください。`
     };
     if (purpose === "hint") return `${ASK_ROLE}\n${tasks.hint}\n\n${body}${memoBlock}${ASK_FREE}`;
-    const verify = "以下の肢について、次の2つをお願いします。\n1. このアプリの判定と解説が、現行の法令に照らして正しいか検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. " + (tasks[purpose] || tasks.similar);
+    const verify = "以下の肢について、次の2つをお願いします。\n1. このアプリの判定と解説の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. " + (tasks[purpose] || tasks.similar);
     const status = `\n【自分の解答】「${userLabel}」（${r ? "正解" : "不正解"}）`;
     return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
   }
@@ -222,7 +222,7 @@ function buildAskPrompt(q, oxItem, purpose, compact) {
     table: "この問題の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの表にまとめてください。"
   };
   if (purpose === "hint") return `${ASK_ROLE}\n${tasks.hint}\n\n${body}${memoBlock}${ASK_FREE}`;
-  const verify = `以下の問題について、次の2つをお願いします。\n1. このアプリの${hasAnswer(q) ? "正答と解説" : "解説"}が、現行の法令に照らして正しいか検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. ` + (tasks[purpose] || tasks.similar);
+  const verify = `以下の問題について、次の2つをお願いします。\n1. このアプリの${hasAnswer(q) ? "正答と解説" : "解説"}の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. ` + (tasks[purpose] || tasks.similar);
   return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
 }
 
@@ -294,6 +294,7 @@ function openAskMenu(btn, q, oxItem) {
   let purpose = purposes[0][0];
   m.innerHTML = `
     <div class="ask-label">何を聞く？</div>
+    <div class="ask-help">検証：アプリの正答・解説が正しいか／分析：間違えた理由／類題：○×問題5問／一覧表：関連論点の表</div>
     <div class="ask-purposes">${purposes.map(([v, l], i) => `<button class="ask-purpose${i === 0 ? " active" : ""}" data-purpose="${v}" aria-pressed="${i === 0}">${l}</button>`).join("")}</div>
     <div class="ask-label">どこで聞く？</div>
     <button class="ask-item gemini" role="menuitem" data-ai="gemini">✨ Geminiで聞く</button>
@@ -303,10 +304,14 @@ function openAskMenu(btn, q, oxItem) {
   const r = btn.getBoundingClientRect();
   const w = m.offsetWidth, h = m.offsetHeight;
   const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-  // 下に入らないとき（画面下のボタンと重なるとき）は上に出す
-  const below = r.bottom + 6 + h < window.innerHeight - 80;
+  // 下に入ればボタンの下、だめなら上、どちらにも入らなければヘッダーの下に出す（画面下のボタンとヘッダーを避ける）
+  const topLimit = 64, bottomLimit = window.innerHeight - 80;
+  let top;
+  if (r.bottom + 6 + h <= bottomLimit) top = r.bottom + 6;
+  else if (r.top - 6 - h >= topLimit) top = r.top - 6 - h;
+  else top = topLimit;
   m.style.left = (left + window.scrollX) + "px";
-  m.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + window.scrollY) + "px";
+  m.style.top = (top + window.scrollY) + "px";
   btn.setAttribute("aria-expanded", "true");
   m.addEventListener("click", (e) => {
     const pb = e.target.closest(".ask-purpose");

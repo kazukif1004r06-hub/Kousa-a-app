@@ -726,3 +726,5 @@
   .ask-purpose { border: 2px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); border-radius: 999px; padding: 5px 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; font-family: inherit; }
   .ask-purpose.active { background: var(--grad-main); border-color: transparent; color: #fff; box-shadow: 0 2px 8px rgba(98, 70, 234, 0.3); }
   @media (prefers-color-scheme: dark) { .ask-purpose { background: #1b1f30; border-color: #2c3250; } .ask-purpose.active { background: var(--grad-main); border-color: transparent; } }
+  .ask-menu { max-height: calc(100vh - 150px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .ask-help { font-size: 0.7rem; line-height: 1.5; color: var(--text-muted); padding: 0 6px 2px; }

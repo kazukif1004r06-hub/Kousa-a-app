@@ -55,6 +55,9 @@ try:
         check("検証してください" in prompts["why"] and "肢1を選んで間違えました" in prompts["why"] and prompts["ps"] == ["why", "similar", "table"], "不正解のときは「検証＋間違えた理由」も選べる")
         check(prompts["ps0"][0] == "hint" and "【アプリの正答】" not in prompts["hint"] and "正答は言わずに" in prompts["hint"], "未解答のときはヒントになり、正答を入れない")
         check(pg.evaluate("() => { const r = document.getElementById('askMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= 390; }"), "AIに聞くメニューが画面からはみ出さない")
+        pg.keyboard.press("Escape"); pg.click("#copyPromptExpBtn"); pg.wait_for_timeout(200)
+        check(pg.evaluate("() => { const r = document.getElementById('askMenu').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }"), "解答後のAIに聞くメニューが画面の上下からはみ出さない")
+        pg.keyboard.press("Escape"); pg.click("#copyPromptTopBtn"); pg.wait_for_timeout(200)
         pg.click("#askMenu .ask-item[data-ai='copy']"); pg.wait_for_timeout(200)
         check(not pg.is_visible("#askMenu") and "コピー" in pg.inner_text("#toast"), "コピーを選ぶとメニューが閉じてコピーされる")
         with pg.context.expect_page() as popup:
