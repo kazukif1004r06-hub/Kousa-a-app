@@ -1,6 +1,6 @@
 {
-  "name": "考査A 過去問演習",
-  "short_name": "考査A演習",
+  "name": "適判・考査A 過去問演習",
+  "short_name": "適判・考査A",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
