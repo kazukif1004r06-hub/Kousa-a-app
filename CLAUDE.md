@@ -12,6 +12,7 @@ css/style.css           スタイル（ライト/ダーク対応、スマホ優�
 js/app.js               アプリ本体（状態管理・描画・模擬試験・肢別○×・成績・バックアップ等）
 data/questions/*.js     年度ごとの問題データ（window.QUESTION_BANK に push する）
 images/{id}.png         原本PDFから切り出した問題画像（R3以降・H27〜H30）
+manifest.webmanifest    ホーム画面に追加したときアプリとして開く設定（icons/ にアイコン）
 tools/check_data.py     データの整合性チェック（変更後は必ず実行）
 tools/crop_questions.py 新しい年度のPDFから問題画像を切り出すスクリプト
 tests/smoke_test.py     ブラウザでの動作確認（Playwright）
@@ -20,6 +21,8 @@ tests/smoke_test.py     ブラウザでの動作確認（Playwright）
 - `fetch` は使わない。`file://` で開いても動くよう、データは `<script src>` で読み込む。
 - 新しい年度を追加したら、`index.html` の script 一覧と `js/app.js` の `YEAR_ORDER` の両方に追加する。
 - `js/app.js` の `STORAGE_KEY` は変えない（変えると利用者の学習履歴が消える）。
+- ホーム画面のアプリ（standalone）とSafariは保存データが別々。`manifest.webmanifest` の `start_url`・`scope` を変えると
+  ホーム画面のアイコンが別アプリ扱いになり得るので変えない。
   保存データの形を変える場合は、古いデータを読み込めるようにする。
 
 ## 問題データの形式

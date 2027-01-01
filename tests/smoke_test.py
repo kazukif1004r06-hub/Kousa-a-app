@@ -112,6 +112,10 @@ try:
         check(pg.is_visible(".exam-result"), "模擬試験を採点できる")
         pg.click("#examExitBtn")
         check(pg.is_visible(".disclaimer") and pg.is_visible(".app-footer"), "免責文が表示されている")
+        home = pg.evaluate("""async () => { const l = document.querySelector('link[rel=manifest]'); const m = await (await fetch(l.href)).json();
+            const icons = await Promise.all(m.icons.concat([{src: document.querySelector('link[rel=apple-touch-icon]').getAttribute('href')}]).map(i => fetch(i.src).then(r => r.ok)));
+            return {display: m.display, icons: icons.every(Boolean), mode: document.getElementById('storageMode').textContent, persist: typeof requestPersistentStorage}; }""")
+        check(home["display"] == "standalone" and home["icons"] and "ブラウザで開いています" in home["mode"] and home["persist"] == "function", f"ホーム画面に追加するとアプリとして開ける設定がある {home}")
         cnt = pg.evaluate("""() => { const r = {}; const m = state.mode; state.mode = 'q';
           for (const k of ['REVISED','HIGHCONF','MIDLOWCONF']) { state.filterStatus = k; r[k] = getFilteredQuestions().length; }
           state.filterStatus = 'ALL'; state.mode = m; return r; }""")

@@ -1047,6 +1047,10 @@ function buildBackup() {
 function setupBackup() {
   const ta = document.getElementById("backupText");
   const status = document.getElementById("backupStatus");
+  const mode = document.getElementById("storageMode");
+  if (mode) mode.textContent = isStandalone()
+    ? "✅ 今はホーム画面のアプリとして開いています（保存データは消えにくい状態です）。"
+    : "ℹ️ 今はブラウザで開いています。ホーム画面に追加したアイコンから開くと、保存データが消えにくくなります。";
   document.getElementById("backupCopyBtn").addEventListener("click", () => {
     ta.value = buildBackup();
     const ok = copyTextToClipboard(ta.value);
@@ -1315,10 +1319,24 @@ function setupBulkPanel() {
   });
 }
 
+// ホーム画面のアプリとして開いているか
+function isStandalone() {
+  return window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+}
+// 保存データを端末が自動で消さないよう、ブラウザに永続化を頼む（対応していない環境では何もしない）
+function requestPersistentStorage() {
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persisted().then(p => { if (!p) return navigator.storage.persist(); }).catch(() => {});
+    }
+  } catch (e) { /* 何もしない */ }
+}
+
 // 初期起動
 // 画像データ（後ろの <script>）まで読み込み終わってから初期描画する
 function startApp() {
   loadState();
+  requestPersistentStorage();
   if (window.innerWidth >= 700) {
     document.getElementById("filterDetails").open = true;
     document.getElementById("navDetails").open = true;
