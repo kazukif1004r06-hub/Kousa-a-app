@@ -152,10 +152,11 @@ document.getElementById("timerResetBtn").addEventListener("click", () => {
 // AIへの質問プロンプト（生成・クリップボードにコピー）
 // コピーしたプロンプトは、Gemini・ChatGPT・Claude など好きなAIアプリに貼り付けて質問する
 // ============================================================================
-// 聞き方：「検証＋分析」「検証＋類題」「検証＋一覧表（PDF）」。「AIに聞く」は解答後だけ表示する
+// 聴き方：「検証＋詳細説明」「検証＋類題」。「AIに聴く」は解答後だけ表示する
 const ASK_ROLE = "あなたは最新の改正を反映した現行の建築基準法・同施行令・同施行規則および関係法令（消防法、建築物省エネ法、バリアフリー法など）に精通した建築基準適合判定資格者検定の専門講師です。";
-const ASK_PDF_NOTE = "PDFファイルを作成できない場合は、そのまま印刷やPDF保存がしやすい表の形で示してください。";
-const ASK_FREE = "\n\n【聞きたいこと】\n（ほかに聞きたいことがあれば、ここに書いてください）";
+// 詳細説明の頼み方（アプリの「▶ 詳しく」に書いた内容は繰り返さず、その先を説明してもらう）
+const ASK_DETAIL = "アプリの解説（「▶ 詳しく」の内容を含む）だけでは説明しきれない点を、初めて学ぶ人にも分かるように、分かりやすく、かつ詳しく説明してください。解説に書いてあることの繰り返しは最小限にし、例えば次の点を補ってください：規定の趣旨・なぜそう決められているのか、条文中の用語の意味、原則と例外・ただし書の関係、関連する条文や似た規定との違い、具体的な建物の例や数値の例。";
+const ASK_FREE = "\n\n【聴きたいこと】\n（ほかに聴きたいことがあれば、ここに書いてください）";
 // 解答済みで、結果を見てよい状態か（模擬試験の採点前は未解答として扱う）
 function askAnswered(q, oxItem) {
   if (oxItem) return state.oxAnswers[oxItem.id] !== undefined;
@@ -168,9 +169,8 @@ function askWrong(q, oxItem) {
 }
 function askPurposes(q, oxItem) {
   const list = [];
-  // 分析：不正解なら間違えた理由、正解なら判断の確認とひっかけの分析
-  list.push(["why", "✅ 検証＋🔍 分析"]);
-  list.push(["similar", "✅ 検証＋📝 類題"], ["table", "✅ 検証＋📊 一覧表（PDF）"]);
+  // 詳細説明：「▶ 詳しく」では説明しきれない内容を、分かりやすく詳しく説明してもらう
+  list.push(["detail", "✅ 検証＋📖 詳細説明"], ["similar", "✅ 検証＋📝 類題"]);
   return list;
 }
 function expPlain(q, idx, compact) {
@@ -181,7 +181,7 @@ function expPlain(q, idx, compact) {
 // compact: 詳しい解説（details）を省いた短い版（ClaudeのURLに入れるとき用）
 function buildAskPrompt(q, oxItem, purpose, compact) {
   const answered = askAnswered(q, oxItem);
-  purpose = purpose && purpose !== "hint" ? purpose : "why";
+  purpose = purpose === "similar" ? "similar" : "detail";
   const userMemo = (state.memos[q.id] || "").trim();
   const memoBlock = userMemo ? `\n\n【自分の法令集メモ・疑問点】\n${userMemo}` : "";
   const notOfficial = answerSource(q) !== "official";
@@ -197,13 +197,10 @@ function buildAskPrompt(q, oxItem, purpose, compact) {
     const body = `${head}\n\n【問題文（前提条件）】\n${q.question}\n\n【この肢（肢${it.n}）】\n${q.choices[it.n - 1]}`;
     const appBlock = `\n\n【アプリの判定】「${appLabel}」\n【アプリの解説】\n${expPlain(q, it.n - 1, compact)}\n${srcNote}`;
     const tasks = {
-      why: r === 0
-        ? `私は「${userLabel}」と答えて間違えました。なぜ間違えやすいのか、肢の文のどこがひっかけなのか、次に同じ間違いをしないための判断のコツを教えてください。`
-        : `私は「${userLabel}」と答えて正解しましたが、確実に判断できたか確認したいです。どの条文のどの部分で判断すべきか、肢の文のどこがひっかけになりやすいか、本番で迷わないための判断のコツを教えてください。`,
+      detail: `この肢について、${ASK_DETAIL}${r === 0 ? `私は「${userLabel}」と答えて間違えたので、なぜその判断が誤りなのかにも触れてください。` : ""}`,
       similar: `この肢と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（${labels[0]}／${labels[1]}）と根拠となる条文番号は最後にまとめて示してください。`,
-      table: `この肢の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの一覧表にまとめ、印刷できるPDFファイル（A4）として作成してください。${ASK_PDF_NOTE}`
     };
-    const verify = "以下の肢について、次の2つをお願いします。\n1. このアプリの判定と解説の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. " + (tasks[purpose] || tasks.similar);
+    const verify = "以下の肢について、次の2つをお願いします。\n1. このアプリの判定と解説の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. " + (tasks[purpose] || tasks.detail);
     const status = `\n【自分の解答】「${userLabel}」（${r ? "正解" : "不正解"}）`;
     return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
   }
@@ -216,12 +213,10 @@ function buildAskPrompt(q, oxItem, purpose, compact) {
     : "";
   const status = answered ? `\n【自分の選択】肢${userAns}${hasAnswer(q) ? `（${isCorrect(q, userAns) ? "正解" : "不正解"}）` : ""}` : "";
   const tasks = {
-    why: askWrong(q) || !hasAnswer(q) ? `私は肢${userAns}を選んで${hasAnswer(q) ? "間違えました" : "います"}。なぜ肢${userAns}を選んでしまいやすいのか、どこで読み違えたか、問題文や肢のどこがひっかけなのか、次に同じ間違いをしないための判断のコツを教えてください。`
-      : `私は肢${userAns}を選んで正解しましたが、確実に判断できたか確認したいです。各肢をどの条文のどの部分で判断すべきか、どの肢がひっかけになりやすいか、本番で迷わないための判断のコツを教えてください。`,
-    similar: "この問題と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（正しい／誤り）と根拠となる条文番号は最後にまとめて示してください。",
-    table: `この問題の規定と一緒に覚えるべき数値・用途・例外を、根拠となる条文番号つきの一覧表にまとめ、印刷できるPDFファイル（A4）として作成してください。${ASK_PDF_NOTE}`
+    detail: `この問題の各肢について、${ASK_DETAIL}${askWrong(q) ? `私は肢${userAns}を選んで間違えたので、肢${userAns}がなぜ正答にならないのかにも触れてください。` : ""}`,
+    similar: "この問題と同じ論点で、本試験に出そうな○×問題を5問作ってください。問題を先に全部示し、答え（正しい／誤り）と根拠となる条文番号は最後にまとめて示してください。"
   };
-  const verify = `以下の問題について、次の2つをお願いします。\n1. このアプリの${hasAnswer(q) ? "正答と解説" : "解説"}の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. ` + (tasks[purpose] || tasks.similar);
+  const verify = `以下の問題について、次の2つをお願いします。\n1. このアプリの${hasAnswer(q) ? "正答と解説" : "解説"}の正当性（現行の法令に照らして正しいか）を検証してください。誤りや法改正の影響があれば、根拠となる条文番号を挙げて指摘してください。\n2. ` + (tasks[purpose] || tasks.detail);
   return `${ASK_ROLE}\n${verify}\n\n${body}${status}${appBlock}${memoBlock}${ASK_FREE}`;
 }
 
@@ -249,7 +244,7 @@ function copyTextToClipboard(text) {
 }
 
 
-// 「🤖 AIに聞く」メニュー：Gemini／Claude を開く、またはコピーだけ
+// 「🤖 AIに聴く」メニュー：Gemini／Claude を開く、またはコピーだけ
 const AI_TARGETS = {
   gemini: { url: () => "https://gemini.google.com/app", toast: "✨ 質問文をコピーしました。Geminiの入力欄を長押しして貼り付け、送信してください" },
   // Claude は ?q= で質問文を入力済みにできる（アプリで開いた場合などは貼り付けが必要）
@@ -292,12 +287,12 @@ function openAskMenu(btn, q, oxItem) {
   const purposes = askPurposes(q, oxItem);
   let purpose = purposes[0][0];
   m.innerHTML = `
-    <div class="ask-label">何を聞く？</div>
-    <div class="ask-help">検証：アプリの正答・解説が正しいか／分析：間違えた理由／類題：○×問題5問／一覧表：関連論点の表をPDFで</div>
+    <div class="ask-label">何を聴く？</div>
+    <div class="ask-help">検証：アプリの正答・解説が正しいか／詳細説明：「▶ 詳しく」では説明しきれない内容を詳しく／類題：○×問題5問</div>
     <div class="ask-purposes">${purposes.map(([v, l], i) => `<button class="ask-purpose${i === 0 ? " active" : ""}" data-purpose="${v}" aria-pressed="${i === 0}">${l}</button>`).join("")}</div>
-    <div class="ask-label">どこで聞く？</div>
-    <button class="ask-item gemini" role="menuitem" data-ai="gemini">✨ Geminiで聞く</button>
-    <button class="ask-item claude" role="menuitem" data-ai="claude">🟠 Claudeで聞く</button>
+    <div class="ask-label">どこで聴く？</div>
+    <button class="ask-item gemini" role="menuitem" data-ai="gemini">✨ Geminiで聴く</button>
+    <button class="ask-item claude" role="menuitem" data-ai="claude">🟠 Claudeで聴く</button>
     <button class="ask-item copy" role="menuitem" data-ai="copy">📋 コピー<small>ほかのAIアプリに貼り付け</small></button>`;
   document.body.appendChild(m);
   const r = btn.getBoundingClientRect();
@@ -502,7 +497,7 @@ function renderQuestionCard(filtered) {
         ${banner}
         ${q.explanations.length ? `<div class="exp-note">各選択肢の下に解説を表示しています（Claude作成・2026年時点の法令で判断）${q.details ? "。「▶ 詳しく」で条文の内容や覚え方を開けます" : ""}</div>` : ""}
         <div class="result-actions">
-          <button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聞く</button>
+          <button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聴く</button>
         </div>
       </div>`;
     const claudeHtml = q.claude && src === "claude" ? `
@@ -519,7 +514,7 @@ function renderQuestionCard(filtered) {
             <div class="law-revision-title">⚖️ 法改正の注意点</div>
             <div style="white-space:pre-line;">${q.revisionNote}</div>
           </div>` : "";
-    const noExp = q.explanations.length === 0 && !q.claude ? `<p style="font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「🤖 AIに聞く」からAIアプリに質問文を貼り付け、画像を添付して質問できます。</p>` : "";
+    const noExp = q.explanations.length === 0 && !q.claude ? `<p style="font-size:0.86rem;color:var(--text-secondary);">この問題の解説は未収録です。問題画像を長押しして保存し、「🤖 AIに聴く」からAIアプリに質問文を貼り付け、画像を添付して質問できます。</p>` : "";
     const inner = registerHtml + claudeHtml + verifyHtml + revHtml + noExp;
     expHtml = inner.trim() ? `<div class="explanation-box">${inner}</div>` : "";
   }
@@ -536,7 +531,7 @@ function renderQuestionCard(filtered) {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        ${askAnswered(q) ? `<button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>` : ""}
+        ${askAnswered(q) ? `<button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聴く</button>` : ""}
         ${isAnswered && !examActive() ? `<button class="btn btn-sm" id="clearAnsBtn">解答クリア</button>` : ""}
       </div>
     </div>
@@ -743,7 +738,7 @@ function renderOxCard() {
       ${q.verify ? `<div class="verify-alert"><strong>📝 正答の修正：</strong>${q.verify}</div>` : ""}
       ${q.revisionNote ? `<div class="law-revision-alert"><div class="law-revision-title">⚖️ 改正の注意</div><div style="white-space:pre-line;">${q.revisionNote}</div></div>` : ""}
       <div class="exp-note">解説はClaude作成（2026年時点の法令で判断）。正確性は保証されません。</div>
-      <div class="result-actions"><button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聞く</button><button class="btn btn-sm" id="oxOpenQBtn">この問題を5肢で解く</button></div>
+      <div class="result-actions"><button class="btn btn-sm" id="copyPromptExpBtn" aria-haspopup="menu">🤖 AIに聴く</button><button class="btn btn-sm" id="oxOpenQBtn">この問題を5肢で解く</button></div>
     </div>`;
   const isFlagged = !!state.flags[q.id];
   card.innerHTML = `
@@ -758,7 +753,7 @@ function renderOxCard() {
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="flagBtn">${isFlagged ? "★ 要復習解除" : "☆ 要復習に追加"}</button>
-        ${askAnswered(q, it) ? `<button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聞く</button>` : ""}
+        ${askAnswered(q, it) ? `<button class="btn btn-sm" id="copyPromptTopBtn" aria-haspopup="menu">🤖 AIに聴く</button>` : ""}
       </div>
     </div>
     <details class="ox-stem"><summary>問題文（前提条件）を見る</summary><div class="q-text">${escapeHtml(q.question)}</div></details>
