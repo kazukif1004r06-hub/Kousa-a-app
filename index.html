@@ -6,7 +6,14 @@
 <title>建築基準適合判定資格者検定 考査A 過去問演習（H27〜R7 全204問）</title>
 <meta name="theme-color" content="#f2f5ff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0d17" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="data:,">
+<link rel="icon" href="icons/icon-192.png">
+<!-- ホーム画面に追加したとき、アプリとして開く（Safariの「7日間開かないと保存データが消える」対象外になる） -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="適判・考査A">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -63,7 +70,8 @@
 
   <div class="filter-panel tool-panel" id="backupPanel" style="display:none;">
     <div class="panel-title">💾 学習データのバックアップ</div>
-    <div class="panel-help">解答履歴・★・メモ・登録した正答は、このブラウザの中だけに保存されています。iPhoneのSafariでは、サイトを7日間開かないと消えることがあります（ホーム画面に追加して使うと消えにくくなります）。ときどき書き出して、メモアプリなどに貼り付けて保管してください。</div>
+    <div class="panel-help">解答履歴・★・メモ・登録した正答は、この端末の中だけに保存されています。iPhoneのSafariで開いている場合は、サイトを7日間開かないと消えることがあります。Safariの共有ボタンから「ホーム画面に追加」し、そのアイコンから開くと、アプリとして保存されて消えにくくなります。ときどき書き出して、メモアプリなどに貼り付けて保管してください。</div>
+    <div class="panel-help" id="storageMode"></div>
     <div class="filter-row">
       <button class="btn btn-sm btn-primary" id="backupCopyBtn">📋 書き出してコピー</button>
       <button class="btn btn-sm" id="backupFileBtn">ファイルに保存</button>
